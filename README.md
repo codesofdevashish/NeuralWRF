@@ -106,5 +106,3 @@ neuralwrf/
   analytic.py cases.py                         exact solutions and idealised cases
 installer/ configs/ scripts/ tests/ results/ docs/
 ```
-
-No licence has been chosen yet, so by default others may not reuse the code. The bundled Archivo typeface is under the SIL Open Font License (`neuralwrf/app/static/archivo-LICENSE.txt`).
