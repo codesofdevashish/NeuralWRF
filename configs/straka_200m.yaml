@@ -1,0 +1,9 @@
+# Straka et al. (1993) density current, K = 75 m2 s-1, both fronts in one periodic domain, 200 m grid
+schema_version: 1
+name: straka_200m
+case: density_current
+grid: {nx: 256, nz: 32, lx: 51200.0, lz: 6400.0}
+time: {dt: 2.0, duration: 900.0, output_interval: 300.0, monitor_interval: 60.0}
+numerics: {acoustic_substeps: 6}
+modules:
+  turbulence.constant_k: {K: 75.0}

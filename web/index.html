@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NeuralWRF in your browser</title>
+<meta name="claude:search" content="An atmospheric model that runs inside the web page. It checks the visitor's processor and graphics card, offers the storm grids that computer can handle, then simulates a splitting thunderstorm or a cold outflow with a 3-D view, maps, charts and a data download. A weather simulator and teaching tool.">
+<meta name="description" content="Grow a thunderstorm on your own computer. An atmospheric model that runs inside this page, with nothing to install and nothing sent anywhere.">
+<meta name="repository" content="">
+<meta name="theme-color" content="#172a2d">
+<link rel="icon" href="icon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#run">Skip to the model</a>
+<header>
+  <a class="brand" href="#top"><img src="icon.svg" alt="" width="28" height="28">NeuralWRF</a>
+  <nav aria-label="Main"><a href="#run">Run a storm</a><a href="#how">How it works</a><a href="#evidence">Evidence</a><a href="#more" data-repo-only hidden>Full version</a></nav>
+</header>
+
+<main>
+<section class="hero" id="top">
+  <canvas id="heroView" role="img" aria-label="A recorded simulation: a thunderstorm grows over a plain and splits into two"></canvas>
+  <div class="heroText">
+    <h1>Grow a thunderstorm on your own computer</h1>
+    <p>An atmospheric model that runs inside this page. There is nothing to install, and nothing you do here is sent anywhere.</p>
+    <p><a class="go" id="heroGo" href="#run">Run a storm here</a></p>
+  </div>
+  <p class="heroNote" id="heroNote" hidden><span></span> <button id="heroPause">Pause</button></p>
+</section>
+
+<section class="band" id="run">
+  <div class="wrap">
+    <div id="stageCheck">
+      <h2>First, a check of your computer</h2>
+      <p>The model will run on your processor or graphics card, so the page first makes sure each gives the right answer and measures how fast it is. That decides what it can offer you. It takes about 15 seconds.</p>
+      <div class="row"><button class="go" id="check">Check my computer</button><span id="checkSay" role="status"></span></div>
+      <div class="bar" id="checkBar" hidden><i></i></div>
+    </div>
+    <div id="stageReady" hidden>
+      <h2 id="verdict"></h2>
+      <div id="devices"></div>
+      <div class="pick" id="experiments" role="radiogroup" aria-label="Experiment"></div>
+      <div class="cols">
+        <div><h3>Settings</h3><div id="params"></div></div>
+        <div><h3>Level of detail</h3><p class="soft">Each bar is the time your computer needs. Finer grids show more and take longer.</p><div id="reach"></div></div>
+      </div>
+      <div class="row"><button class="go" id="start">Start</button><button id="link">Copy link to this set-up</button><span id="sum" class="soft"></span></div>
+    </div>
+    <div id="stageRun" hidden>
+      <div class="runHead"><h2 id="runTitle" tabindex="-1"></h2><div class="row"><button id="pause">Pause</button><button id="stop">Stop</button><button id="save" hidden>Download data (NetCDF)</button></div></div>
+      <p id="runSay" role="status"></p><div class="bar" id="runBar"><i></i></div>
+      <div id="player" class="player" hidden><button id="play">Play</button><input type="range" id="time" min="0" max="0" step="0.01" value="0" aria-label="Time in the simulation"><output id="clock"></output></div>
+      <div id="threeD" class="three" hidden><canvas id="view" tabindex="0" role="img" aria-label="3-D view of the storm. Drag or use the arrow keys to turn it."></canvas>
+        <div class="threeBar"><label><input type="checkbox" id="wind"> Show rising air</label><span>Drag to turn. Heights are drawn a quarter taller than true.</span></div></div>
+      <div id="panels" class="panels"></div>
+      <div id="chart"></div><div id="checks"></div>
+    </div>
+  </div>
+</section>
+
+<section class="wrap text" id="how">
+  <h2>What happens when you press Start</h2>
+  <div class="cols three">
+    <div><h3>Your computer does the work</h3><p>This website only hands over files, about 1 MB in all. The equations are solved by your own graphics card through WebGPU, or by your processor through WebAssembly. After the first visit it also works offline.</p></div>
+    <div><h3>It solves the equations of the air</h3><p>Wind, pressure, temperature, vapour, cloud and rain follow the full compressible equations, with the numerical methods used in WRF, the weather model many forecast centres run. The storm is not an animation.</p></div>
+    <div><h3>It adapts to the computer</h3><p>Every processor and graphics card has to reproduce a stored 40-minute storm before it is used. Its measured speed and memory then decide which grids are offered. A phone gets coarser storms than a gaming laptop.</p></div>
+  </div>
+  <p class="limits"><b>This is not a weather forecast.</b> The land is flat, the edges wrap around, and there is no ice, sunlight, ground friction or real weather data. It shows how storms behave under conditions you choose.</p>
+</section>
+
+<section class="band dark" id="evidence">
+  <div class="wrap">
+    <h2>How far you can trust it</h2>
+    <div class="proof">
+      <figure><a target="_blank" href="img/dry_core_verification.webp"><img loading="lazy" src="img/dry_core_verification.webp" width="1500" height="1352" alt="Four panels: a cold outflow with the published front position, a gravity wave lying on the exact solution, convergence of the error, and differences from published values on three grids"></a><figcaption><b>Within 1% of the published answer.</b> On a 50 m grid, all six measures of a standard cold-outflow test match the reference solution.</figcaption></figure>
+      <figure><a target="_blank" href="img/splitting_supercell.webp"><img loading="lazy" src="img/splitting_supercell.webp" width="1500" height="1143" alt="Maps of one updraft splitting into two mirror-image storms, the peak updraft over time, and total rain"></a><figcaption><b>Storms split when they should.</b> The updraft separates within the hour, as in published models, and peaks at 41 to 42 m/s.</figcaption></figure>
+      <figure><a target="_blank" href="img/learned_closure_skill.webp"><img loading="lazy" src="img/learned_closure_skill.webp" width="1500" height="1331" alt="Cold outflow maps and a chart: a neural network lowers the error score by 29 percent on unseen events"></a><figcaption><b>A small neural network helps coarse grids.</b> Trained inside the model, it lowers the error score by 29% on outflows it had never seen. It still makes the coldest air too cold.</figcaption></figure>
+    </div>
+    <p>These tests were run with the full PyTorch version. The browser version is a separate program for the same equations. In double precision it agrees with the full version to about ten digits, and in the page it is checked again on every computer before use.</p>
+  </div>
+</section>
+
+<section class="wrap text" id="more" data-repo-only hidden>
+  <h2>The full version</h2>
+  <p>The desktop program adds a gravity-wave accuracy test, finer grids, training of your own turbulence network, and complete output files.</p>
+  <div class="row"><a class="go" href="NeuralWRF.zip" download>Download for Windows, macOS or Linux</a><a class="button" data-colab>Open in Google Colab</a><a class="button" data-repo="">Source code on GitHub</a></div>
+</section>
+</main>
+
+<footer><div class="wrap">
+  <p><b>NeuralWRF</b> is a research prototype by Devashish Prakash Singh, Department of Climate Change, Indian Institute of Technology Hyderabad. <a href="https://orcid.org/0009-0005-7360-6227">ORCID 0009-0005-7360-6227</a></p>
+  <p>It is independent of the WRF model and not a replacement for it. The storm set-up follows <a href="https://doi.org/10.5194/gmd-12-879-2019">Zarzycki et al. 2019</a> and the outflow <a href="https://doi.org/10.1002/fld.1650170103">Straka et al. 1993</a>. Typeface: Archivo, SIL Open Font License.</p>
+</div></footer>
+<div id="toast" role="status"></div>
+<script type="module" src="site.js"></script>
+</body>
+</html>

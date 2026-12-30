@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NeuralWRF</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside>
+  <p class="brand"><img src="icon.svg" alt="" width="30" height="30">NeuralWRF</p>
+  <nav aria-label="Main">
+    <a href="#machine">This computer</a>
+    <a href="#new">New run</a>
+    <a href="#runs">Runs</a>
+    <a href="#train">Training</a>
+  </nav>
+  <div id="now" aria-live="polite"></div>
+  <button id="quit" class="plain">Quit</button>
+</aside>
+<main id="main" tabindex="-1"></main>
+<div id="toast" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>

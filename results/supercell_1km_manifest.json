@@ -1,0 +1,108 @@
+{
+  "neuralwrf_version": "0.1.0",
+  "code_commit": "c98d4b964068920c7242f3f1f2a8e562e5898949-dirty",
+  "created_utc": "2026-12-29T14:49:03+00:00",
+  "config": {
+    "name": "supercell_1km",
+    "case": "supercell",
+    "grid": {
+      "nx": 128,
+      "nz": 40,
+      "lx": 128000.0,
+      "lz": 20000.0,
+      "ny": 128,
+      "ly": 128000.0
+    },
+    "time": {
+      "dt": 5.0,
+      "duration": 7200.0,
+      "output_interval": 300.0,
+      "monitor_interval": 300.0,
+      "checkpoint_interval": 3600.0
+    },
+    "schema_version": 1,
+    "case_options": {
+      "wind": "dcmip"
+    },
+    "numerics": {
+      "acoustic_substeps": 6,
+      "divergence_damping": 0.1,
+      "off_centring": 0.1,
+      "coriolis_f": 0.0,
+      "sponge_depth": 0.0,
+      "sponge_rate": 0.2,
+      "positive_definite": true
+    },
+    "modules": {
+      "turbulence.constant_k": {
+        "K": 500.0,
+        "K_scalar": 1500.0,
+        "relative_to_base_wind": true
+      },
+      "microphysics.kessler": {}
+    },
+    "compute": {
+      "device": "auto",
+      "dtype": "float32",
+      "threads": 0
+    },
+    "seed": 0
+  },
+  "config_sha256": "d2eb9fe4724c8312f4ec4913e61581df14db5c3e1595aa52d4e0f5863aaffa3f",
+  "modules": [
+    {
+      "id": "core.dynamics",
+      "version": "0.1.0",
+      "maturity": "verified",
+      "envelope": "Cartesian, flat lower boundary, periodic sides; dry benchmarks in docs/VERIFICATION.md"
+    },
+    {
+      "id": "turbulence.constant_k",
+      "version": "0.1.0",
+      "maturity": "verified",
+      "envelope": "Prescribed viscosity for benchmarks"
+    },
+    {
+      "id": "microphysics.kessler",
+      "version": "0.1.0",
+      "maturity": "experimental",
+      "envelope": "Warm rain only; no ice, so deep-convective anvils and cold pools are approximate"
+    }
+  ],
+  "environment": {
+    "python": "3.13.18",
+    "torch": "2.16.0+cu132",
+    "numpy": "2.5.3",
+    "platform": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39",
+    "device": "cpu",
+    "device_name": "x86_64",
+    "threads": 1
+  },
+  "restart_from": null,
+  "status": "completed",
+  "wall_seconds": 2753.9617585119995,
+  "cell_steps_per_second": 342676.65376366844,
+  "budgets_initial": {
+    "dry_mass": 156655282551165.78,
+    "heat": 5.170100409375e+16,
+    "x_momentum": 1128483000670671.5,
+    "y_momentum": 0.0,
+    "kinetic_energy": 1.1859196105847832e+16,
+    "total_energy": 4.080544310600388e+19,
+    "surface_rain": 0.0,
+    "water": 746948639962.8223,
+    "water_plus_rain": 746948639962.8223
+  },
+  "budgets_final": {
+    "dry_mass": 156655282551091.0,
+    "heat": 5.178460246512986e+16,
+    "x_momentum": 1127717142326119.5,
+    "y_momentum": -0.00026516616344451904,
+    "kinetic_energy": 1.1465044847219658e+16,
+    "total_energy": 4.07988318857426e+19,
+    "surface_rain": 19589582969.149742,
+    "water": 727359039158.4973,
+    "water_plus_rain": 746948622127.6471
+  },
+  "output_sha256": "47f6689f44f722eddbdd8512b0137bb32c5d631b5e764c015b8ae280158ce0d2"
+}

@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it. Also cite the schemes listed in docs/DESIGN.md."
+title: NeuralWRF
+version: 0.3.0
+type: software
+authors:
+  - family-names: Singh
+    given-names: Devashish Prakash
+    orcid: "https://orcid.org/0009-0005-7360-6227"
+    affiliation: "Department of Climate Change, Indian Institute of Technology Hyderabad"

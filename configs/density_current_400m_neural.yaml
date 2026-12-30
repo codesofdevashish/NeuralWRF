@@ -1,0 +1,10 @@
+# Density current on a 400 m grid with the shipped learned closure (docs/CLOSURE_CARD.md)
+schema_version: 1
+name: density_current_400m_neural
+case: density_current
+case_options: {amplitude: -12.0, xr: 3500.0, brunt_vaisala: 0.003}
+grid: {nx: 96, nz: 16, lx: 38400.0, lz: 6400.0}
+time: {dt: 4.0, duration: 928.0, output_interval: 32.0, monitor_interval: 64.0}
+numerics: {acoustic_substeps: 6, closure_interval: 4}
+modules:
+  turbulence.neural_mixed: {weights: v1}

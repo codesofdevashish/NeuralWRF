@@ -1,0 +1,11 @@
+# DCMIP2016 splitting supercell (Zarzycki et al. 2019) on a plane, 2 km grid, Kessler warm rain
+schema_version: 1
+name: supercell_2km
+case: supercell
+case_options: {wind: dcmip}
+grid: {nx: 80, ny: 80, nz: 40, lx: 160000.0, ly: 160000.0, lz: 20000.0}
+time: {dt: 10.0, duration: 7200.0, output_interval: 300.0, monitor_interval: 300.0, checkpoint_interval: 3600.0}
+numerics: {acoustic_substeps: 6}
+modules:
+  turbulence.constant_k: {K: 500.0, K_scalar: 1500.0, relative_to_base_wind: true}
+  microphysics.kessler: {}
