@@ -2,5 +2,5 @@
 
 Independent research code. Not affiliated with, derived from, or a validated replacement for WRF.
 """
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 API_VERSION = 1

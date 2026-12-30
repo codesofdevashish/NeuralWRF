@@ -1,5 +1,6 @@
 /* NeuralWRF browser engine: a C port of neuralwrf/dynamics.py, closures/mixing.py, closures/neural.py and
- * physics/kessler.py for uniform levels, periodic sides and no rotation.
+ * physics/kessler.py for uniform levels and periodic sides. physics.c adds, for set-ups of kind 2 only, rotation, open edges,
+ * ground and sea, sunlight, ice, charge and chemistry; kinds 0 and 1 are untouched by it.
  *
  * One source, two builds: `real` is float in WebAssembly and double in the native test library, which
  * tests/test_web_engine.py compares with PyTorch. Names follow the Python code; see docs/DESIGN.md for the equations.
@@ -29,18 +30,20 @@
 #define LV 2.5e6
 #define TREF 300.0
 
-enum { RP, FLU, FLV, FLW, TP, Q0, Q1, Q2, NSTATE };                      /* prognostic: rho', rho u, rho v, rho w, (rho th)', rho q */
+#define MAXQ 16                                                        /* 3 or 6 kinds of water, then 5 charges, then 5 chemicals */
+enum { RP, FLU, FLV, FLW, TP, Q0, Q1, Q2, NSTATE = Q0 + MAXQ };                      /* prognostic: rho', rho u, rho v, rho w, (rho th)', rho q */
 enum { S = 0, OLD = NSTATE, RHO = 2 * NSTATE, PU, PV, PW, TH, PQ,         /* state, step start, primitives */
-       PQ0 = PQ + 3, RHO0 = PQ0 + 3, FU, FV, FW, FT, RU, RV, RW, RR, RT, CQ, PP,
+       PQ0 = PQ + MAXQ, RHO0 = PQ0 + MAXQ, FU, FV, FW, FT, RU, RV, RW, RR, RT, CQ, PP,
        UP, VP, WP, R2, T2, PA, PO, C2, TA, TI, TC, SU, SV, SW, AX, AY, AZ, LOW, LIM, NFIELD,
        KM = VP, KH = R2, CM = T2, CH = PA, X0 = PO };                     /* the closure borrows acoustic work arrays */
 
-static int nx, ny, nz, HY, SY, SZ, water, neural, interval, nac = 6;
+static int nx, ny, nz, HY, SY, SZ, water, neural, interval, nac = 6, nq, nload, general, iE, iC;
 static long N, step_no;
-static real dx, dy, dz, dt, Kmom, Kscal;
-static real *mem, *F[NFIELD], *rain, *buf;
-static double pb[513], rb[513], thb[513], qvb[513], ub[513];
-static real Pb[513], Rb[513], Tb[513], THb[513], Qb[513], Ub[513];
+static real dx, dy, dz, dt, Kmom, Kscal, zrat = 1, fcor;
+static double Ps = P0;
+static real *mem[NFIELD], *F[NFIELD], *rain, *buf;
+static double pb[513], rb[513], thb[513], qvb[513], ub[513], vb[513], in_[8][512];
+static real Pb[513], Rb[513], Tb[513], THb[513], Qb[513], Ub[513], Vb[513];
 static real net[4096];
 static double out_[16];
 
@@ -81,7 +84,8 @@ static double qsat(double p, double T) { return 380.0 / p * exp(17.27 * (T - 273
 static void column(double pk, double th, double rh, double qmax, double *r, double *q)
 {
     *q = 0;
-    if (rh >= 0) { double T = th * pow(pk / P0, KAPPA); *q = fmin(rh * qsat(pk, T), qmax); }
+    if (rh >= 10) *q = rh - 10;                                             /* 10 + mixing ratio: given, not relative */
+    else if (rh >= 0) { double T = th * pow(pk / P0, KAPPA); *q = fmin(rh * qsat(pk, T), qmax); }
     *r = P0 / (RD * th * (1 + RV_RD * *q)) * pow(pk / P0, 1 / GAMMA);
 }
 
@@ -89,10 +93,10 @@ static void base_state(const double *th, const double *rh, double qmax)
 {
     double d = dz;
     for (int k = 0; k < nz; k++) {
-        double pk = k ? pb[k - 1] : P0, r, q, new;
+        double pk = k ? pb[k - 1] : Ps, r, q, new;
         for (int it = 0; it < 200; it++) {
             column(pk, th[k], rh[k], qmax, &r, &q);
-            new = k ? pb[k - 1] - G * 0.5 * (r * (1 + q) + rb[k - 1] * (1 + qvb[k - 1])) * d : P0 - G * r * (1 + q) * 0.5 * d;
+            new = k ? pb[k - 1] - G * 0.5 * (r * (1 + q) + rb[k - 1] * (1 + qvb[k - 1])) * d : Ps - G * r * (1 + q) * 0.5 * d;
             int done = fabs(new - pk) < 1e-8;
             pk = new;
             if (done) break;
@@ -102,9 +106,13 @@ static void base_state(const double *th, const double *rh, double qmax)
         rb[k] = r; qvb[k] = q; thb[k] = th[k] * (1 + RV_RD * q);
     }
     for (int k = 0; k < nz; k++) {
-        Pb[k] = pb[k]; Rb[k] = rb[k]; Tb[k] = thb[k]; THb[k] = rb[k] * thb[k]; Qb[k] = qvb[k]; Ub[k] = ub[k];
+        Pb[k] = pb[k]; Rb[k] = rb[k]; Tb[k] = thb[k]; THb[k] = rb[k] * thb[k]; Qb[k] = qvb[k]; Ub[k] = ub[k]; Vb[k] = vb[k];
     }
 }
+
+static void general_sizes(void);
+static int general_init(double, double, double);
+static void physics(void);
 
 static double wrap(double x, double L) { return x - L * floor((x + 0.5 * L) / L); }
 
@@ -114,23 +122,29 @@ API int nw_init(int kind, int nx_, int ny_, int nz_, double lx, double ly, doubl
                 double K, double Ks, int neural_, int interval_)
 {
     nx = nx_; ny = ny_; nz = nz_; dx = lx / nx; dy = ly / ny; dz = lz / nz; dt = dt_;
-    water = kind == 1; neural = neural_; interval = interval_; Kmom = K; Kscal = Ks; step_no = 0;
+    general = kind == 2; if (general) general_sizes(); else { zrat = 1; fcor = 0; Ps = P0; nload = kind == 1 ? 3 : 0; nq = nload; iE = iC = 0; }
+    water = kind >= 1; neural = neural_; interval = interval_; Kmom = K; Kscal = Ks; step_no = 0;
     HY = ny > 1 ? 3 : 0; SY = nx + 6; SZ = SY * (ny + 2 * HY); N = (long)SZ * (nz + 1);
     if (nz > 512) return 1;
-    free(mem); free(rain); free(buf);
-    mem = calloc((size_t)N * NFIELD, sizeof(real));
+    for (int f = 0; f < NFIELD; f++) { free(mem[f]); mem[f] = F[f] = 0; }
+    free(rain); free(buf);
+    int full = 0;
+    for (int f = 0; f < NFIELD; f++) {                                  /* only the scalars in use take memory */
+        if ((f >= Q0 && f < NSTATE && f - Q0 >= nq) || (f >= OLD + Q0 && f < RHO && f - OLD - Q0 >= nq) || (f >= PQ && f < PQ0 && f - PQ >= nq) || (f >= PQ0 && f < RHO0 && f - PQ0 >= nq)) continue;
+        if (!(F[f] = mem[f] = calloc((size_t)N, sizeof(real)))) full = 1;
+    }
     rain = calloc((size_t)nx * ny, sizeof(real));
     buf = calloc((size_t)(nx + 8) * (6 * (nz + 2) + 2 * ny + 16), sizeof(real));
-    if (!mem || !rain || !buf) { free(mem); mem = 0; return 1; }
-    for (int f = 0; f < NFIELD; f++) F[f] = mem + f * N;
+    if (full || !rain || !buf) return 1;
     double g1 = GAMMA, k1 = KAPPA * GAMMA;
     for (int m = 0; m < NC; m++) { cg[m] = g1; ck[m] = k1; g1 *= (GAMMA - 1 - m) / (m + 2); k1 *= (KAPPA * GAMMA - 1 - m) / (m + 2); }
 
     double th[512], rh[512];
     for (int k = 0; k < nz; k++) {
         double z = (k + 0.5) * lz / nz;
-        ub[k] = 0; rh[k] = -1;
-        if (kind == 0) th[k] = 300.0 * exp(b * b * z / G);
+        ub[k] = vb[k] = 0; rh[k] = -1;
+        if (general) { th[k] = in_[0][k]; rh[k] = 10 + in_[1][k]; ub[k] = in_[2][k]; vb[k] = in_[3][k]; }
+        else if (kind == 0) th[k] = 300.0 * exp(b * b * z / G);
         else {
             double s = pow(z / 12e3, 1.25), us = b;
             th[k] = z <= 12e3 ? 300.0 + 43.0 * s : 343.0 * exp(G * (z - 12e3) / (CP * 213.0));
@@ -139,6 +153,7 @@ API int nw_init(int kind, int nx_, int ny_, int nz_, double lx, double ly, doubl
         }
     }
     base_state(th, rh, c);
+    if (general) return general_init(lx, ly, lz);
     for (int k = 0; k < nz; k++) FORJ {
         double z = (k + 0.5) * lz / nz, y = ny > 1 ? wrap((j + 0.5) * ly / ny - 0.5 * ly, ly) : 0;
         real *r = ROW(F[RP], k, j);
@@ -159,7 +174,7 @@ API int nw_init(int kind, int nx_, int ny_, int nz_, double lx, double ly, doubl
         real *r = ROW(F[RP], k, j), *U = ROW(F[FLU], k, j), *q = ROW(F[Q0], k, j);
         FORI { U[i] = Ub[k] * (real)0.5 * (Rb[k] + r[i] + (Rb[k] + r[i - 1])); if (water) q[i] = Qb[k] * (Rb[k] + r[i]); }
     }
-    for (int f = 0; f < NSTATE; f++) fill(F[f], nz + (f == FLW));
+    for (int f = 0; f < Q0 + nq; f++) fill(F[f], nz + (f == FLW));
     return 0;
 }
 
@@ -182,6 +197,11 @@ static void primitives(void)
                 real ir = 1 / rho[i];
                 x[i] = a[i] * ir; y[i] = b[i] * ir; z[i] = c[i] * ir;
                 cq[i] = 1 / (1 + x[i] + y[i] + z[i]);
+            }
+            for (int n = 3; n < nq; n++) {
+                const real *e = ROW(F[Q0 + n], k, j); real *restrict g = ROW(F[PQ + n], k, j);
+                if (n < nload) { IVDEP for (int i = -3; i < nx + 3; i++) { g[i] = e[i] / rho[i]; cq[i] = cq[i] / (1 + g[i] * cq[i]); } }
+                else IVDEP for (int i = -3; i < nx + 3; i++) g[i] = e[i] / rho[i];
             }
         }
     }
@@ -281,6 +301,13 @@ static void slow_tendencies(void)
             real *restrict rv = ROW(F[RV], k, j); const real *fv = ROW(F[FV], k, j);
             IVDEP FORI { rv[i] += fv[i] - h * (cq[i] + cq[i - SY]) * (pp[i] - pp[i - SY]) * ry; rr[i] -= (V[i + SY] - V[i]) * ry; }
         }
+        if (fcor != 0 && ny > 1) {                                      /* the base wind is taken to be in geostrophic balance */
+            const real *r = ROW(F[RHO], k, j); real *restrict rv = ROW(F[RV], k, j); const real q4 = 0.25;
+            IVDEP FORI {
+                ru[i] += fcor * (q4 * (V[i] + V[i - 1] + V[i + SY] + V[i - 1 + SY]) - Vb[k] * h * (r[i] + r[i - 1]));
+                rv[i] -= fcor * (q4 * (U[i] + U[i + 1] + U[i - SY] + U[i + 1 - SY]) - Ub[k] * h * (r[i] + r[i - SY]));
+            }
+        }
         IVDEP FORI rt[i] += ft[i] + (real)TREF * rr[i];
         if (k) {
             real *restrict rw = ROW(F[RW], k, j);
@@ -292,6 +319,7 @@ static void slow_tendencies(void)
                 if (water) {
                     const long o = pp + i - F[PP];
                     q1 = F[PQ][o] + F[PQ + 1][o] + F[PQ + 2][o]; q0 = F[PQ][o - SZ] + F[PQ + 1][o - SZ] + F[PQ + 2][o - SZ];
+                    if (nload == 6) { q1 += F[PQ + 3][o] + F[PQ + 4][o] + F[PQ + 5][o]; q0 += F[PQ + 3][o - SZ] + F[PQ + 4][o - SZ] + F[PQ + 5][o - SZ]; }
                 }
                 real m1 = rp[i] * (1 + q1) + Rb[k] * (q1 - qb1), m0 = rp[i - SZ] * (1 + q0) + Rb[k - 1] * (q0 - qb0);
                 rw[i] += fw[i] - h * (cq[i] + cq[i - SZ]) * ((pp[i] - pp[i - SZ]) * rz + (real)G * h * (m1 + m0));
@@ -440,7 +468,7 @@ static void scalar(int n, real h, int limit)
         if (k) {
             const real db = n == 0 ? Qb[k] - Qb[k - 1] : 0;
             fluxz(az, q + o, mz, k, nz);
-            IVDEP FORI az[i] -= hf * K * (r0[i] + r0[i - SZ]) * (a[i] - a[i - SZ] - db) * rz;
+            IVDEP FORI az[i] -= hf * K * (r0[i] + r0[i - SZ]) * (a[i] - a[i - SZ] - db) * rz * zrat;
         } else memset(az, 0, nx * sizeof(real));
         if (limit) {                                                    /* keep only what goes beyond the upwind flux */
             IVDEP FORI ax[i] -= MAX(mx[i], 0) * a[i - 1] + MIN(mx[i], 0) * a[i];
@@ -498,14 +526,14 @@ static void scalar(int n, real h, int limit)
 /* ------------------------------------------------------------------ mixing with constant K, tau_ij = rho K d_j u_i, about the base wind */
 static void mix_constant(void)
 {
-    const real rx = 1 / dx, ry = 1 / dy, rz = 1 / dz, K = Kmom, Ks = Kscal, h = 0.5, qr = 0.25;
+    const real rx = 1 / dx, ry = 1 / dy, rz = 1 / dz, zz = zrat * rz * rz, K = Kmom, Ks = Kscal, h = 0.5, qr = 0.25;
     const int y3 = ny > 1;
     for (int k = 0; k <= nz - 1; k++) FORJ {
         const long o = ROW((real *)0, k, j) - (real *)0;
         const real *r = P(RHO), *u = P(PU), *v = P(PV), *w = P(PW), *th = P(TH);
         real *restrict fu = P(FU), *restrict fv = P(FV), *restrict fw = P(FW), *restrict ft = P(FT);
         const int lo = k > 0, hi = k < nz - 1;
-        const real du1 = hi ? Ub[k + 1] - Ub[k] : 0, du0 = lo ? Ub[k] - Ub[k - 1] : 0;
+        const real du1 = hi ? Ub[k + 1] - Ub[k] : 0, du0 = lo ? Ub[k] - Ub[k - 1] : 0, dv1 = hi ? Vb[k + 1] - Vb[k] : 0, dv0 = lo ? Vb[k] - Vb[k - 1] : 0;
         IVDEP FORI {
             /* x */
             real a = r[i] * (u[i + 1] - u[i]) - r[i - 1] * (u[i] - u[i - 1]);
@@ -514,8 +542,8 @@ static void mix_constant(void)
             real z1 = hi ? qr * (r[i] + r[i - 1] + r[i + SZ] + r[i - 1 + SZ]) * (u[i + SZ] - u[i] - du1) : 0;
             real z0 = lo ? qr * (r[i] + r[i - 1] + r[i - SZ] + r[i - 1 - SZ]) * (u[i] - u[i - SZ] - du0) : 0;
             real h1 = hi ? h * (r[i] + r[i + SZ]) * (th[i + SZ] - th[i]) : 0, h0 = lo ? h * (r[i] + r[i - SZ]) * (th[i] - th[i - SZ]) : 0;
-            fu[i] = K * (a * rx * rx + (z1 - z0) * rz * rz);
-            ft[i] = Ks * (t + (h1 - h0) * rz * rz);
+            fu[i] = K * (a * rx * rx + (z1 - z0) * zz);
+            ft[i] = Ks * (t + (h1 - h0) * zz);
         }
         if (y3) IVDEP FORI {
             real a = qr * ((r[i] + r[i - 1] + r[i + SY] + r[i - 1 + SY]) * (u[i + SY] - u[i]) - (r[i] + r[i - 1] + r[i - SY] + r[i - 1 - SY]) * (u[i] - u[i - SY]));
@@ -523,15 +551,15 @@ static void mix_constant(void)
             fu[i] += K * a * ry * ry; ft[i] += Ks * t * ry * ry;
             real b = qr * ((r[i] + r[i - SY] + r[i + 1] + r[i + 1 - SY]) * (v[i + 1] - v[i]) - (r[i] + r[i - SY] + r[i - 1] + r[i - 1 - SY]) * (v[i] - v[i - 1]));
             real c = r[i] * (v[i + SY] - v[i]) - r[i - SY] * (v[i] - v[i - SY]);
-            real z1 = hi ? qr * (r[i] + r[i - SY] + r[i + SZ] + r[i - SY + SZ]) * (v[i + SZ] - v[i]) : 0;
-            real z0 = lo ? qr * (r[i] + r[i - SY] + r[i - SZ] + r[i - SY - SZ]) * (v[i] - v[i - SZ]) : 0;
-            fv[i] = K * (b * rx * rx + c * ry * ry + (z1 - z0) * rz * rz);
+            real z1 = hi ? qr * (r[i] + r[i - SY] + r[i + SZ] + r[i - SY + SZ]) * (v[i + SZ] - v[i] - dv1) : 0;
+            real z0 = lo ? qr * (r[i] + r[i - SY] + r[i - SZ] + r[i - SY - SZ]) * (v[i] - v[i - SZ] - dv0) : 0;
+            fv[i] = K * (b * rx * rx + c * ry * ry + (z1 - z0) * zz);
         }
         if (lo) {
             IVDEP FORI {
                 real a = qr * ((r[i] + r[i + 1] + r[i - SZ] + r[i + 1 - SZ]) * (w[i + 1] - w[i]) - (r[i] + r[i - 1] + r[i - SZ] + r[i - 1 - SZ]) * (w[i] - w[i - 1]));
                 real c = r[i] * (w[i + SZ] - w[i]) - r[i - SZ] * (w[i] - w[i - SZ]);
-                fw[i] = K * (a * rx * rx + c * rz * rz);
+                fw[i] = K * (a * rx * rx + c * zz);
             }
             if (y3) IVDEP FORI fw[i] += K * qr * ((r[i] + r[i + SY] + r[i - SZ] + r[i + SY - SZ]) * (w[i + SY] - w[i])
                                                   - (r[i] + r[i - SY] + r[i - SZ] + r[i - SY - SZ]) * (w[i] - w[i - SY])) * ry * ry;
@@ -674,31 +702,33 @@ static void kessler(void)
     fill(F[TP], nz); fill(F[Q0], nz); fill(F[Q1], nz); fill(F[Q2], nz);
 }
 
+#include "physics.c"
+
 /* ------------------------------------------------------------------ public interface */
 API void nw_step(int count)
 {
     for (; count > 0; count--, step_no++) {
-        memcpy(F[OLD], F[S], (size_t)N * NSTATE * sizeof(real));
+        for (int f = 0; f < Q0 + nq; f++) memcpy(F[OLD + f], F[f], (size_t)N * sizeof(real));
         const real hs[3] = { dt / 3, dt / 2, dt }; const int ms[3] = { 1, nac / 2, nac };
         for (int s = 0; s < 3; s++) {
             primitives();
             if (s == 0) {
-                if (water) { memcpy(F[PQ0], F[PQ], (size_t)N * 3 * sizeof(real)); memcpy(F[RHO0], F[RHO], (size_t)N * sizeof(real)); }
+                if (water) { for (int n = 0; n < nq; n++) memcpy(F[PQ0 + n], F[PQ + n], (size_t)N * sizeof(real)); memcpy(F[RHO0], F[RHO], (size_t)N * sizeof(real)); }
                 if (step_no % interval == 0) { if (neural) mix_neural(); else mix_constant(); }
             }
             slow_tendencies();
             acoustic(hs[s] / ms[s], ms[s]);
-            if (water) for (int n = 0; n < 3; n++) scalar(n, hs[s], s == 2);
+            if (water) for (int n = 0; n < nq; n++) scalar(n, hs[s], s == 2 && !(iE && n >= iE && n < iE + 5));   /* charge has a sign: no limiter */
             for (int f = 0; f <= TP; f++) fill(F[f], nz + (f == FLW));
         }
-        if (water) kessler();
+        if (general) physics(); else if (water) kessler();
     }
 }
 
 API real *nw_field(int f) { return F[f]; }
 API real *nw_rain(void) { return rain; }
 API int nw_layout(int what) { return what == 0 ? SY : what == 1 ? SZ : what == 2 ? HY : NSTATE; }
-API double nw_base(int what, int k) { return what == 0 ? pb[k] : what == 1 ? rb[k] : what == 2 ? thb[k] : what == 3 ? qvb[k] : ub[k]; }
+API double nw_base(int what, int k) { return what == 0 ? pb[k] : what == 1 ? rb[k] : what == 2 ? thb[k] : what == 3 ? qvb[k] : what == 4 ? ub[k] : vb[k]; }
 
 /* w max, w min, Courant number, dry mass departure, water + rain, smallest q, max |x| in the series, finite flag, max rain, min theta' */
 API double *nw_diagnose(void)
@@ -711,7 +741,7 @@ API double *nw_diagnose(void)
         double w0 = F[PW][c], w1 = F[PW][c + SZ], C = fabs(F[PU][c]) / dx + fabs(w1) / dz + (ny > 1 ? fabs(F[PV][c]) / dy : 0);
         if (!(w0 - w0 == 0) || !(F[TP][c] - F[TP][c] == 0) || !(F[RP][c] - F[RP][c] == 0) || !(C - C == 0)) ok = 0;
         wmax = fmax(wmax, w0); wmin = fmin(wmin, w0); cr = fmax(cr, C); m += F[RP][c]; xm = fmax(xm, fabs(F[TP][c] / THb[k])); thm = fmin(thm, F[TH][c]);
-        if (water) for (int n = 0; n < 3; n++) { q += F[Q0 + n][c]; qmin = fmin(qmin, F[PQ + n][c]); }
+        if (water) for (int n = 0; n < nload; n++) { q += F[Q0 + n][c]; qmin = fmin(qmin, F[PQ + n][c]); }
     }
     double rs = 0, base = 0;
     for (long c = 0; c < (long)nx * ny; c++) { rs += rain[c]; rmax = fmax(rmax, rain[c]); }

@@ -9,6 +9,8 @@
 | G4 regional model | Not started | Terrain-following coordinate, map factors, open boundaries, ERA5/GFS ingestion |
 | G5 to G6 | Not started | |
 
+Since v0.4 the website carries simplified versions of several G3 and G4 items: ice, surface fluxes, boundary layer, sunlight, rotation, open edges, real soundings, an idealised hurricane with ocean coupling, lightning and basic air chemistry ([WEB.md](WEB.md)). They are in C, not yet in the PyTorch core, so they cannot be trained or run on a graphics card there. Terrain, real three-dimensional starting data and changing boundaries are still missing everywhere, and are what separates this from a forecast.
+
 ## Order of work
 
 1. **Run on a GPU.** `pytest`, `neuralwrf benchmark configs/supercell_1km.yaml`, then a CPU/GPU difference check. This fixes the real grid budget for everything after.

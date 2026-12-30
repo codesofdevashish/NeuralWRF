@@ -1,19 +1,19 @@
-// Record the storm that plays at the top of the website (1 km grid, about 10 minutes):  node scripts/make_web_hero.mjs
+// Record the storm that plays at the top of the website (1 km grid, about 40 minutes):  node scripts/make_web_hero.mjs
 import fs from "node:fs";
 import zlib from "node:zlib";
 const W = new URL("../web/", import.meta.url), file = n => fs.readFileSync(new URL("engine/" + n, W));
 globalThis.fetch = async u => ({ ok: true, arrayBuffer: async () => { const b = file(String(u).split("/").pop()); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); } });
 const { loadCpu, CpuEngine } = await import("../web/engine/cpu.js"), { volume, diagnose, NEEDED } = await import("../web/engine/volume.js"), { configure, defaults } = await import("../web/plan.js");
 await loadCpu(new URL("engine/", W));
-const { cfg } = configure("supercell", 1000, defaults("supercell")), e = new CpuEngine(cfg), M = cfg.nx, X = 80, Z = 32, o = (M - X) / 2, frames = [], times = [];
+const { cfg } = configure("lightning", 1000, defaults("lightning")), e = new CpuEngine(cfg), M = cfg.nx, X = 80, Z = 32, o = (M - X) / 2, frames = [], times = [];
 let peak = 0;
 for (let t = 0; t <= 120; t += 5) {
   if (t) await e.step(300 / cfg.dt);
-  const f = await e.read(NEEDED(1)); peak = Math.max(peak, diagnose(cfg, f, e.base).wmax);
+  const f = await e.read(NEEDED(cfg)); peak = Math.max(peak, diagnose(cfg, f, e.base).wmax);
   if (t < 10) continue;
   const v = volume(cfg, f, e.base), d = Buffer.alloc(X * X * Z * 3 + X * X);
   let q = 0;
-  for (let c = 0; c < 3; c++) for (let k = 0; k < Z; k++) for (let j = 0; j < X; j++) for (let i = 0; i < X; i++) d[q++] = v.data[4 * ((k * M + j + o) * M + i + o) + c];
+  for (let c = 0; c < 3; c++) for (let k = 0; k < Z; k++) for (let j = 0; j < X; j++) for (let i = 0; i < X; i++) { const x = v.data[4 * ((k * M + j + o) * M + i + o) + c], n = c < 2 ? 8 : 16; d[q++] = x < 4 ? 0 : Math.min(255, Math.round(x / n) * n); }   // coarser steps than the eye can see, for a small file
   for (let j = 0; j < X; j++) for (let i = 0; i < X; i++) d[q++] = Math.min(255, f.rain[(j + o) * M + i + o] / 60 * 255);
   frames.push(d); times.push(t);
 }
