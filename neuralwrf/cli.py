@@ -11,6 +11,7 @@ import torch
 from . import __version__, config
 from .diagnostics import ModelFailure, check
 from .registry import REGISTRY, CompatibilityError
+from .website import options as website_options
 from .simulation import build, pick_device, run
 
 
@@ -60,6 +61,8 @@ def main(argv=None):
     a.add_argument("--low-memory", action="store_true"); a.add_argument("--short", action="store_true", help="tiny run that only proves it works")
     a = sub.add_parser("app", help="open the desktop application")
     a.add_argument("--no-window", action="store_true", help="only print the address")
+    a = sub.add_parser("web", help="open the browser model (WRF, HWRF, lightning, chemistry) on this computer, with your own weather files by path")
+    website_options(a)
     sub.add_parser("doctor", help="test this computer and list what it can run")
     sub.add_parser("modules", help="list installed modules and their validity envelopes")
     o = p.parse_args(argv)
@@ -76,6 +79,9 @@ def main(argv=None):
         if o.cmd == "app":
             from .app.main import main as app
             return app(["--no-window"] if o.no_window else [])
+        if o.cmd == "web":
+            from .website import run as web
+            return web(o)
         if o.cmd == "doctor":
             from .app import planner, probe
             from .app.selftest import run_selftest
@@ -101,7 +107,7 @@ def main(argv=None):
             for k, v in benchmark(cfg, o.steps, torch.device(o.device) if o.device else None).items():
                 print(f"{k:24s} {v:.4g}" if isinstance(v, float) else f"{k:24s} {v}")
         return 0
-    except (config.ConfigError, CompatibilityError, ModelFailure, FileNotFoundError) as e:
+    except (config.ConfigError, CompatibilityError, ModelFailure, FileNotFoundError, ValueError) as e:
         print(f"{type(e).__name__}: {e}", file=sys.stderr)
         return 2
 

@@ -139,7 +139,15 @@ class App:
             if not 0 <= seed <= 9999:
                 raise ValueError("The seed must lie between 0 and 9999.")
             return dict(id=self.jobs.start_training(t["mode"], seed, t["seconds"]))
+        if path == "/api/website":                                   # the browser model, with files by path; starts once
+            if not getattr(self, "site", None):
+                from ..website import Site, serve as serve_site
+                self.site = Site()
+                self.site_server = serve_site(self.site)
+            return dict(url=f"http://127.0.0.1:{self.site_server.server_address[1]}/open?key={self.site.key}")
         if path == "/api/quit":
+            if getattr(self, "site", None):
+                self.site.close()
             self.closing.set()
             return {}
         parts = path.split("/")

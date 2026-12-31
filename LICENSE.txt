@@ -1,0 +1,72 @@
+NeuralWRF Licence: All Rights Reserved
+Version 1.0, 30 December 2026
+
+Copyright (c) 2026 Devashish Prakash Singh. All rights reserved.
+Contact for permission: devdsp98@gmail.com
+
+1. What this covers
+
+   "The Work" means everything in this project: source code, compiled files,
+   trained network weights, data files, figures, documents, the website and its
+   design, in whole or in part, except the third-party material in section 6.
+
+2. No use without permission
+
+   You may not do any of the following without prior written permission from
+   the copyright holder:
+
+   a. run, install or use the Work;
+   b. copy, download, store, publish, share, sell, rent or sublicense it;
+   c. change it, translate it, or make anything based on it;
+   d. put it, or any part of it, into other software, services, websites,
+      products, courses, reports or publications;
+   e. host it or offer it to others;
+   f. use it to train, test or improve machine-learning models or datasets.
+
+   This applies to everyone and to every purpose, including academic,
+   educational, personal, non-commercial and commercial use. Being able to see
+   or download the Work is not permission to use it.
+
+3. The only uses allowed without asking
+
+   a. Website. You may open the official website that the copyright holder
+      publishes and run the model there, in your own browser, for your own
+      private and non-commercial interest. Your browser may keep the temporary
+      copies it needs for that. You may keep the results of your own runs for
+      the same purpose. Publishing the results, or using them for paid work,
+      needs permission.
+   b. Hosting service. If the Work is on a service such as GitHub, other users
+      have the rights that the service's terms require, such as viewing and
+      forking inside that service, and no more.
+   c. Law. Nothing here removes a right that the law gives you and that a
+      licence cannot take away.
+
+4. How permission is given
+
+   Write to the address above. Say who you are, what you want to use, for what
+   purpose and for how long. Permission counts only if the copyright holder
+   gives it in writing. It covers only the person or group, purpose and period
+   it names, it cannot be passed on, and it can come with conditions. No answer
+   means no permission.
+
+5. If these terms are broken
+
+   Any permission you have ends at once. You must stop using the Work and
+   delete every copy. The copyright holder keeps all legal remedies.
+
+6. Third-party material
+
+   Material made by others stays under its own licence, and this licence does
+   not limit your rights to it. It is listed in THIRD_PARTY_NOTICES.md.
+
+7. No warranty
+
+   The Work is a research prototype and is provided as it is, without warranty
+   of any kind, as far as the law allows. It is not a weather forecast and must
+   not be used for decisions about safety. As far as the law allows, the
+   copyright holder is not liable for any loss or damage that comes from the
+   Work or its use.
+
+8. Law
+
+   This licence is governed by the laws of India.

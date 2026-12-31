@@ -9,7 +9,7 @@
 | G4 regional model | Not started | Terrain-following coordinate, map factors, open boundaries, ERA5/GFS ingestion |
 | G5 to G6 | Not started | |
 
-Since v0.4 the website carries simplified versions of several G3 and G4 items: ice, surface fluxes, boundary layer, sunlight, rotation, open edges, real soundings, an idealised hurricane with ocean coupling, lightning and basic air chemistry ([WEB.md](WEB.md)). They are in C, not yet in the PyTorch core, so they cannot be trained or run on a graphics card there. Terrain, real three-dimensional starting data and changing boundaries are still missing everywhere, and are what separates this from a forecast.
+Since v0.4 the website carries simplified versions of several G3 and G4 items: ice, surface fluxes, boundary layer, sunlight, rotation, open edges, real soundings, an idealised hurricane with ocean coupling, lightning and basic air chemistry ([WEB.md](WEB.md)). They are in C, not yet in the PyTorch core, so they cannot be trained or run on a graphics card there. Since v0.5 it also starts from WRF and ERA5 files with changing boundaries, on any grid, and runs all but lightning on the graphics card. Terrain, stretched levels, nesting, a radiation scheme, a cumulus scheme and data assimilation are still missing, and are what separates this from WRF and from a forecast.
 
 ## Order of work
 

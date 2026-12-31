@@ -291,6 +291,7 @@ async function poll() {
   $("#now").innerHTML = j ? `<a href="#run/${esc(j.id)}">${esc(j.title)}, ${Math.round(100 * (j.progress?.fraction || 0))}%<div class="bar"><i style="width:${100 * (j.progress?.fraction || 0)}%"></i></div></a>` : "";
   document.title = j ? `${Math.round(100 * (j.progress?.fraction || 0))}% NeuralWRF` : "NeuralWRF";
 }
+$("#site").onclick = act(async e => { e.preventDefault(); const w = window.open("about:blank"), r = await api("website", {}); if (w) w.location = r.url; else location = r.url; });   // opened first, so that the browser does not block it
 $("#quit").onclick = act(async () => {
   if (state.job && !$("#quit").dataset.sure) { $("#quit").dataset.sure = 1; $("#quit").textContent = "Quit, run continues"; toast("The run keeps going without the window. Open NeuralWRF again to see it."); return; }
   await api("quit", {}); clearInterval(beat); clearInterval(timer); epoch++; document.body.innerHTML = '<main><h1>NeuralWRF has closed</h1><p>You can close this window.</p></main>'; window.close();

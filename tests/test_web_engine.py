@@ -98,7 +98,7 @@ def test_offline_list_and_links_point_at_real_files():
     listed = re.search(r"FILES = \[(.*?)\]", (WEB / "sw.js").read_text(), re.S).group(1)
     missing = [f for f in re.findall(r'"([^"]+)"', listed) if f != "./" and not (WEB / f).is_file()]
     html = (WEB / "index.html").read_text()
-    missing += [f for f in re.findall(r'(?:src|href)="([^"#:]+)"', html) if f != "NeuralWRF.zip" and not (WEB / f).is_file()]
+    missing += [f for f in re.findall(r'(?:src|href)="([^"#:]+)"', html) if not (WEB / f).is_file()]
     assert not missing
 
 
@@ -106,3 +106,7 @@ def test_page_ids_exist():
     html, js = (WEB / "index.html").read_text(), (WEB / "site.js").read_text()
     used = set(re.findall(r'(?:\$|show)\("(\w+)"', js))
     assert used <= set(re.findall(r'id="(\w+)"', html))
+
+
+def test_website_carries_the_licence():
+    assert (WEB / "LICENSE.txt").read_text() == (WEB.parent / "LICENSE").read_text()
