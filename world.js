@@ -130,12 +130,12 @@ export class WorldMap {
   set(place, km, kmY = km, box = null) { this.place = place; this.km = km; this.kmY = kmY; this.box = box; this.draw(); }
   draw() {
     const c = this.c, d = Math.min(devicePixelRatio || 1, 2), W = c.clientWidth, H = c.clientHeight; if (!W || !rings) return; c.width = W * d; c.height = H * d; const g = c.getContext("2d"); g.scale(d, d);
-    g.fillStyle = "#9db8bd"; g.fillRect(0, 0, W, H); g.fillStyle = "#6f7447"; g.strokeStyle = "#3d422a"; g.lineWidth = .8; g.beginPath();
+    g.fillStyle = "#d5e0e1"; g.fillRect(0, 0, W, H); g.fillStyle = "#8fa396"; g.strokeStyle = "#50645a"; g.lineWidth = .8; g.beginPath();
     for (const r of rings) { let last = r[0], a = 1e9, b = -1e9; const u = []; for (let i = 0; i < r.length; i += 2) { last = r[i] - 360 * Math.round((r[i] - last) / 360); u.push(last); a = Math.min(a, last); b = Math.max(b, last); }   // shores that cross the date line stay in one piece
       for (const s of [-360, 0, 360]) if (b + s > this.view[0] && a + s < this.view[1]) { u.forEach((l, i) => { const [x, y] = this.to(r[2 * i + 1], l + s); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); } }
     g.fill("evenodd"); g.stroke(); g.strokeStyle = "rgba(19,33,31,.22)"; g.beginPath(); const st = this.span() > 200 ? 30 : this.span() > 60 ? 10 : 5;
     for (let l = -180; l <= 180; l += st) { const [x] = this.to(0, l); g.moveTo(x, 0); g.lineTo(x, H); } for (let l = -90; l <= 90; l += st) { const [, y] = this.to(l, 0); g.moveTo(0, y); g.lineTo(W, y); } g.stroke();
-    g.fillStyle = "#13211f"; g.font = "12px Archivo, sans-serif"; for (let l = -60; l <= 60; l += st) { const [, y] = this.to(l, 0); if (y > 12 && y < H - 4) g.fillText(l === 0 ? "Equator" : `${Math.abs(l)}\u00b0${l > 0 ? "N" : "S"}`, 4, y - 3); }
+    g.fillStyle = "#13211f"; g.font = "12px Archivo, sans-serif"; for (let l = -60; l <= 60; l += st) { const [, y] = this.to(l, 0); if (y > 12 && y < H - 4) { const t = l === 0 ? "Equator" : `${Math.abs(l)}\u00b0${l > 0 ? "N" : "S"}`; g.strokeStyle = "rgba(255,255,255,.75)"; g.lineWidth = 3; g.strokeText(t, 5, y - 3); g.fillText(t, 5, y - 3); } }
     if (this.box) { const b = this.box, [x0, y0] = this.to(b.north, b.west), [x1, y1] = this.to(b.south, b.east); g.strokeStyle = "#1d55b5"; g.lineWidth = 2; g.setLineDash([7, 5]); g.strokeRect(x0, y0, x1 - x0, y1 - y0); g.setLineDash([]); }   // what the visitor's files cover
     if (!this.place) return;
     const [x, y] = this.to(this.place.lat, this.place.lon), k = W / this.span(), h = this.kmY / 111.2 * k, w = this.km / 111.2 * k / Math.cos(this.place.lat * Math.PI / 180);

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download NeuralWRF</title>
+<meta name="description" content="Install NeuralWRF on Windows, macOS or Linux.">
+<meta property="og:title" content="Download NeuralWRF"><meta property="og:description" content="Install NeuralWRF on Windows, macOS or Linux."><meta property="og:type" content="website">
+<meta name="theme-color" content="#172a2d">
+<link rel="icon" href="icon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="download">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="icon.svg" alt="" width="28" height="28">NeuralWRF</a>
+  <nav aria-label="Main"><a href="model.html">Model</a><a href="science.html">Science</a><a href="download.html" aria-current=page>Download</a></nav>
+</header>
+
+<main id="main" class="wrap get">
+<div class="getHead">
+  <h1>Download NeuralWRF</h1>
+  <p class="lead">Everything in the browser version, plus weather files of any size, a PyTorch core and training.</p>
+  <label class="tick"><input type="checkbox" id="agree"><span>I have written permission and accept the <a href="LICENSE.txt">licence</a>.</span></label>
+  <p class="row"><a class="go" id="getIt" role="link" aria-disabled="true">Download</a><a class="button" href="mailto:devdsp98@gmail.com?subject=Permission%20to%20use%20NeuralWRF">Request permission</a></p>
+  <p id="getSay" role="status" class="soft"></p>
+  <p class="soft">Version 0.5, 4 MB. Set-up fetches a further 200 MB to 3 GB. Needs Python 3.10 to 3.14.</p>
+</div>
+<section>
+  <h2>Install</h2>
+  <div class="os" role="tablist" aria-label="System"><button role="tab" id="t-win" aria-controls="o-win">Windows</button><button role="tab" id="t-mac" aria-controls="o-mac">macOS</button><button role="tab" id="t-linux" aria-controls="o-linux">Linux</button></div>
+  <div id="o-win" role="tabpanel" aria-labelledby="t-win"><ol><li>Install <a href="https://www.python.org/downloads/">Python</a> if you do not have it.</li><li>Right-click <b>NeuralWRF.zip</b> and choose <b>Extract All</b>.</li><li>Open the folder and double-click <b>Install on Windows</b>.</li></ol></div>
+  <div id="o-mac" role="tabpanel" aria-labelledby="t-mac"><ol><li>Install <a href="https://www.python.org/downloads/">Python</a> if you do not have it.</li><li>Double-click <b>NeuralWRF.zip</b> to unpack it.</li><li>Right-click <b>Install on Mac</b> in the folder and choose <b>Open</b>.</li></ol></div>
+  <div id="o-linux" role="tabpanel" aria-labelledby="t-linux"><p>In a terminal, on Ubuntu or Debian:</p><pre>sudo apt install python3-venv unzip
+cd ~/Downloads
+unzip NeuralWRF.zip
+cd NeuralWRF
+sh install.sh</pre></div>
+</section>
+<section>
+  <h2>Use it from the terminal</h2>
+  <p>Open the program, or start straight from your own files.</p>
+  <pre>neuralwrf app
+neuralwrf web /data/wrfout_d01_* --dx 3000 --dt 10 --hours 12</pre>
+</section>
+</main>
+
+<footer><div class="wrap">
+  <div><b>NeuralWRF</b><p>By Devashish Prakash Singh, Department of Climate Change, Indian Institute of Technology Hyderabad.</p></div>
+  <nav aria-label="Footer"><a href="model.html">Model</a><a href="science.html">Science</a><a href="download.html">Download</a><a href="LICENSE.txt">Licence</a><a href="mailto:devdsp98@gmail.com">Contact</a></nav>
+  <p class="fine">&copy; 2026 Devashish Prakash Singh. All rights reserved. For research and teaching, not for weather forecasts or safety decisions.</p>
+</div></footer>
+<script type="module" src="page.js"></script>
+</body>
+</html>

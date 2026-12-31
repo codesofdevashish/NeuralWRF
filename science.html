@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NeuralWRF science</title>
+<meta name="description" content="Equations, physics, verification and limits of the NeuralWRF atmospheric model.">
+<meta property="og:title" content="NeuralWRF science"><meta property="og:description" content="Equations, physics, verification and limits of the NeuralWRF atmospheric model."><meta property="og:type" content="website">
+<meta name="theme-color" content="#172a2d">
+<link rel="icon" href="icon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="science">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="icon.svg" alt="" width="28" height="28">NeuralWRF</a>
+  <nav aria-label="Main"><a href="model.html">Model</a><a href="science.html" aria-current=page>Science</a><a href="download.html">Download</a></nav>
+</header>
+
+<main id="main" class="wrap doc">
+<nav class="toc" aria-label="On this page"><a href="#equations">Equations</a><a href="#physics">Physics</a><a href="#benchmarks">Benchmarks</a><a href="#stress">Stress tests</a><a href="#cyclone">Cyclone comparison</a><a href="#limits">Limits</a><a href="#references">References</a></nav>
+<article>
+<h1>Science</h1>
+<p class="lead">NeuralWRF solves the compressible equations of the atmosphere with the numerical methods of WRF, then adds the physics each storm needs.</p>
+
+<section id="equations"><h2>Equations</h2>
+<p>The core is fully compressible and non-hydrostatic, in flux form, so mass is conserved. It uses third-order Runge&ndash;Kutta steps with split acoustic steps, and fifth-order horizontal and third-order vertical advection on a staggered grid. Levels are evenly spaced in height over flat ground.</p>
+<p>In the browser it runs as WebAssembly on the processor or as WebGPU shaders on the graphics card. The desktop version adds a PyTorch core that can be differentiated and trained.</p></section>
+
+<section id="physics"><h2>Physics</h2>
+<div class="scroll"><table>
+    <tr><th></th><th>Included</th><th>Not included or simplified</th></tr>
+    <tr><th>Input</th><td>WRF, HWRF, WRF-Chem, ERA5 or other NetCDF files as initial and lateral boundary conditions; soundings</td><td>Clouds and chemistry are not read from the files</td></tr>
+    <tr><th>Grid</th><td>Free spacing, shape, model top, levels and time step; open or periodic boundaries; exact restarts</td><td>Flat ground, evenly spaced levels, one domain</td></tr>
+    <tr><th>Microphysics</th><td>Vapour, cloud, rain, ice, snow and graupel, one moment</td><td>Fixed particle sizes, no hail</td></tr>
+    <tr><th>Surface and radiation</th><td>Surface fluxes, boundary-layer growth, solar heating with cloud shading</td><td>One soil type; long-wave cooling at a fixed rate</td></tr>
+    <tr><th>Tropical cyclones</th><td>Published initial vortex, wind-driven surface fluxes, ocean mixed-layer cooling, wind shear and steering flow</td><td>No moving nest or vortex relocation</td></tr>
+    <tr><th>Lightning</th><td>Charge separation by graupel collisions, electric field, breakdown and discharge</td><td>In-cloud flashes only, no branched channels</td></tr>
+    <tr><th>Chemistry</th><td>Smoke, NO, NO<sub>2</sub>, O<sub>3</sub> and nitric acid; photolysis, washout, lightning NO</td><td>No organic compounds, dust or smoke feedback on radiation</td></tr>
+</table></div></section>
+
+<section id="benchmarks"><h2>Benchmarks</h2>
+<figure><a href="img/dry_core_verification.webp"><img loading="lazy" src="img/dry_core_verification.webp" width="1500" height="1352" alt="Cold outflow with the published front position, a gravity wave on the exact solution, error convergence, and differences from published values"></a><figcaption><b>Dry dynamics.</b> On a 50 m grid, all six measures of the cold-outflow test of Straka et al. (1993) are within 1% of the reference. The gravity wave follows the exact solution.</figcaption></figure>
+<figure><a href="img/splitting_supercell.webp"><img loading="lazy" src="img/splitting_supercell.webp" width="1500" height="1143" alt="Maps of an updraft splitting into two mirror-image storms, the peak updraft over time and total rain"></a><figcaption><b>Splitting supercell.</b> The updraft separates within the hour, as in the models compared by Zarzycki et al. (2019), and peaks at 41 to 42 m/s.</figcaption></figure>
+<figure><a href="img/learned_closure_skill.webp"><img loading="lazy" src="img/learned_closure_skill.webp" width="1500" height="1331" alt="Cold outflow maps and a chart of error scores with and without the neural network"></a><figcaption><b>Learned turbulence.</b> A small neural network trained inside the model lowers the error score by 29% on outflows it had not seen. The coldest air stays too cold.</figcaption></figure>
+</section>
+
+<section id="stress"><h2>Stress tests</h2>
+<div class="scroll"><table><tr><th>Test</th><th>Result</th></tr>
+      <tr><th>Atmosphere at rest, 6 h</th><td>Spurious vertical wind stays below 0.001 m/s</td></tr>
+      <tr><th>Restart</th><td>Bitwise identical to the unbroken run on the processor</td></tr>
+      <tr><th>Conservation, closed lightning storm, 2 h</th><td>Air mass within 2 &times; 10<sup>&minus;11</sup>, water within 10<sup>&minus;6</sup></td></tr>
+      <tr><th>Symmetry</th><td>Within 0.3% of the peak updraft</td></tr>
+      <tr><th>Parameter extremes</th><td>Stable at both ends of every setting, 12 runs</td></tr>
+      <tr><th>Cyclone from ERA5-style and WRF-style files</th><td>Drifts at 5.4 to 5.5 m/s in a 5 m/s steering flow; pressure within 0.5 hPa over 6 to 12 h</td></tr>
+      <tr><th>Time-step margin</th><td>3 times at 2 to 4 km, 2 times at 1 km, none at 50 km</td></tr>
+      <tr><th>Time-step sensitivity, 2 km storm</th><td>At a third of the step, peak updraft changes by less than 1% and rain by 7%</td></tr>
+      <tr><th>Damaged or wrong files</th><td>All 9 kinds rejected with a clear message</td></tr>
+</table></div>
+<p>The cyclone files are analytic, so the exact answer is known. Runs from archived ERA5 data and real WRF output have not been evaluated yet.</p></section>
+
+<section id="cyclone"><h2>Cyclone comparison</h2>
+<div class="scroll"><table><tr><th>Same initial vortex, 50 km grid, days 4 to 10</th><th>NeuralWRF</th><th>Published models</th></tr>
+      <tr><th>Lowest pressure</th><td>945 to 967 hPa</td><td>950 to 990 hPa</td></tr><tr><th>Strongest mean wind at 1 km height</th><td>41 to 60 m/s</td><td>25 to 55 m/s</td></tr><tr><th>Distance of that wind from the centre</th><td>50 to 100 km</td><td>about 100 km</td></tr></table></div>
+<p>Published values are from Willson et al. (2024). NeuralWRF sits at the strong end of the group and intensifies about a day earlier.</p></section>
+
+<section id="limits"><h2>Limits</h2>
+<ul><li>The ground is flat, so results near mountains are not reliable.</li><li>There is no nesting, cumulus scheme, full radiation scheme or data assimilation.</li><li>On 25 to 50 km grids it needs time steps 4 to 5 times shorter than WRF.</li><li>It has not been verified against observed storms. Use it for research and teaching, not for forecasts or safety decisions.</li></ul></section>
+
+<section id="references"><h2>References</h2>
+<ul class="refs"><li>Straka et al. 1993. <a href="https://doi.org/10.1002/fld.1650170103">Numerical solutions of a non-linear density current</a></li><li>Willson et al. 2024. <a href="https://doi.org/10.5194/gmd-17-2493-2024">DCMIP2016: the tropical cyclone test case</a></li><li>Zarzycki et al. 2019. <a href="https://doi.org/10.5194/gmd-12-879-2019">DCMIP2016: the splitting supercell test case</a></li></ul>
+<p class="soft small">Weather data from <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0), based on the US Global Forecast System. Coastlines from Natural Earth. NeuralWRF is independent of the WRF project.</p></section>
+</article>
+</main>
+
+<footer><div class="wrap">
+  <div><b>NeuralWRF</b><p>By Devashish Prakash Singh, Department of Climate Change, Indian Institute of Technology Hyderabad.</p></div>
+  <nav aria-label="Footer"><a href="model.html">Model</a><a href="science.html">Science</a><a href="download.html">Download</a><a href="LICENSE.txt">Licence</a><a href="mailto:devdsp98@gmail.com">Contact</a></nav>
+  <p class="fine">&copy; 2026 Devashish Prakash Singh. All rights reserved. For research and teaching, not for weather forecasts or safety decisions.</p>
+</div></footer>
+<script type="module" src="page.js"></script>
+</body>
+</html>

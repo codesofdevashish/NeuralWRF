@@ -6,24 +6,24 @@ import { esat, table, toLevels, tropics, typicalStorm } from "./world.js";
 
 const SHEAR = { label: "Wind change with height", unit: "m/s over 5 km", min: 0, max: 45, step: 1, value: 30, key: "s" }, HUMID = { label: "Humidity near the ground", unit: "g/kg", min: 8, max: 18, step: .5, value: 14, key: "q" }, PUSH = { label: "Starting warm bubble", unit: "K", min: 1, max: 5, step: .5, value: 3, key: "w" };
 export const EXPERIMENTS = {
-  supercell: { title: "Splitting thunderstorm", like: "WRF", kind: "storm", minutes: 120, every: 5, width: 128, spacings: [4000, 2000, 1000, 500],
+  supercell: { tag: "WRF", title: "Supercell", like: "WRF", kind: "storm", minutes: 120, every: 5, width: 128, spacings: [4000, 2000, 1000, 500],
     about: "Warm, humid air rises into a changing wind. The storm grows, rains and splits in two.", params: { shear: SHEAR, humidity: HUMID, push: PUSH } },
-  place: { title: "Storm over a place", like: "WRF with real air", kind: "full", place: true, minutes: 180, every: 5, width: 128, spacings: [4000, 2000, 1000, 500],
+  place: { tag: "WRF, real air", title: "Any place on Earth", like: "WRF with real air", kind: "full", place: true, minutes: 180, every: 5, width: 128, spacings: [4000, 2000, 1000, 500],
     about: "Choose a spot and a day. The storm grows in the real air above it, with sun, ground, ice and the turning Earth.",
     params: { push: { ...PUSH, value: 3 }, damp: { label: "Humidity change to the real air", unit: "%", min: -40, max: 40, step: 5, value: 0, key: "d" } } },
-  hurricane: { title: "Hurricane", like: "HWRF", kind: "full", place: true, minutes: 5760, every: 180, width: 1600, spacings: [50000, 25000, 12500],
+  hurricane: { tag: "HWRF", title: "Tropical cyclone", like: "HWRF", kind: "full", place: true, minutes: 5760, every: 180, width: 1600, spacings: [50000, 25000, 12500],
     about: "A weak swirl over a warm sea. Watch it strengthen for four days while it stirs and cools the water.",
     params: { sst: { label: "Sea temperature", unit: "\u00b0C", min: 25, max: 32, step: .5, value: 29, key: "t" }, shear: { label: "Wind change with height", unit: "m/s", min: 0, max: 20, step: 1, value: 0, key: "s" }, moist: { label: "Humidity above 3 km", unit: "% of normal", min: 40, max: 120, step: 5, value: 100, key: "m" }, move: { label: "Storm moves at", unit: "m/s", min: 0, max: 10, step: 1, value: 4, key: "v" }, mixed: { label: "Depth of the warm water", unit: "m", min: 10, max: 100, step: 5, value: 40, key: "o" } } },
-  lightning: { title: "Lightning storm", like: "WRF-ELEC", kind: "full", minutes: 120, every: 5, width: 128, spacings: [4000, 2000, 1000, 500],
+  lightning: { tag: "WRF-ELEC", title: "Lightning", like: "WRF-ELEC", kind: "full", minutes: 120, every: 5, width: 128, spacings: [4000, 2000, 1000, 500],
     about: "Graupel and ice rub together, the cloud charges like a battery, and lightning strikes when the field is strong enough.", params: { shear: SHEAR, humidity: HUMID, push: PUSH } },
-  air: { title: "Smoke and ozone", like: "WRF-Chem", kind: "full", minutes: 120, every: 5, width: 128, spacings: [4000, 2000, 1000, 500],
+  air: { tag: "WRF-Chem", title: "Smoke and ozone", like: "WRF-Chem", kind: "full", minutes: 120, every: 5, width: 128, spacings: [4000, 2000, 1000, 500],
     about: "A fire and a city under a storm. See smoke lifted and washed out, and ozone eaten by exhaust and by lightning.",
     params: { smoke: { label: "Smoke from the fire", unit: "kg/s", min: 0, max: 100, step: 5, value: 20, key: "f" }, nox: { label: "Traffic exhaust (NO and NO2)", unit: "mol/s", min: 0, max: 200, step: 10, value: 50, key: "n" }, shear: { ...SHEAR, value: 20 }, humidity: HUMID, push: PUSH } },
-  outflow: { title: "Cold outflow", like: "with a neural network", kind: "slice", minutes: 15, every: .5, width: 51.2, spacings: [400, 200, 100, 50],
+  outflow: { tag: "Neural network", title: "Cold outflow", like: "with a neural network", kind: "slice", minutes: 15, every: .5, width: 51.2, spacings: [400, 200, 100, 50],
     about: "Cold air falls out of a storm, hits the ground and spreads as a gust front.",
     params: { cold: { label: "Cold pool", unit: "K colder", min: 5, max: 16, step: 1, value: 15, key: "c" }, stability: { label: "Stability of the air", unit: "\u00d7 0.001 per s", min: 0, max: 6, step: 1, value: 0, key: "n" } } },
-  data: { title: "Your own weather files", like: "WRF, HWRF or WRF-Chem", kind: "full", place: true, minutes: 360, every: 30, width: 600, spacings: [50000, 25000, 12500, 8000, 4000, 2000, 1000, 500],
-    about: "Open WRF, ERA5 or other NetCDF files from your computer. Choose the area, the grid and the time step, and run your own case.",
+  data: { tag: "WRF, ERA5, soundings", title: "Your own files", like: "WRF, HWRF or WRF-Chem", kind: "full", place: true, minutes: 360, every: 30, width: 600, spacings: [50000, 25000, 12500, 8000, 4000, 2000, 1000, 500],
+    about: "Open your files, choose the area and the grid, and run your own case.",
     params: { push: { ...PUSH, min: 0, value: 0, label: "Extra warm bubble" } } },
 };
 export const NEURAL = [400, 200];                        // the only grids on which the learned scheme has been scored
@@ -32,9 +32,9 @@ export const defaults = name => Object.fromEntries(Object.entries(EXPERIMENTS[na
 /* ---------- technical settings of the full-physics experiments. Simple view uses these defaults. ---------- */
 const flag = (label, value) => ({ label, flag: true, value }), num = (label, unit, min, max, step, value) => ({ label, unit, min, max, step, value });
 export const TECH = {
-  "Grid and time": { width: num("West to east", "km", 16, 6000, 1, 128), height: num("South to north (0: the same)", "km", 0, 6000, 1, 0), dx: num("Your own grid spacing (0: use the list)", "m", 0, 100000, 1, 0), dts: num("Your own time step (0: automatic)", "s", 0, 180, .1, 0), nz: num("Levels", "", 20, 120, 1, 40), top: num("Height of the lid", "km", 14, 30, 1, 20), hours: num("Length of the run", "hours", .1, 240, .1, 3), out: num("A picture every (0: automatic)", "min", 0, 720, 1, 0) },
-  "Processes": { ice: flag("Ice, snow and graupel (six kinds of water)", 1), elec: flag("Charge and lightning (needs ice)", 0), chem: flag("Smoke, nitrogen oxides, ozone", 0), surface: flag("Ground or sea: friction, heat and moisture", 1), sun: flag("Sunlight and ground heating", 1), cool: flag("Heat loss to space", 1), turn: flag("Rotation of the Earth", 1), ocean: flag("Sea cools as the storm stirs it", 0), open: flag("Open edges (off: air leaving on one side returns on the other)", 1) },
-  "Constants": { K: num("Turbulent mixing of wind", "m\u00b2/s", 0, 20000, 50, 500), Ks: num("Turbulent mixing of heat and water", "m\u00b2/s", 0, 5000, 50, 1500), zrat: num("Vertical share of that mixing", "", 0, 1, .05, 1), brk: num("Field that starts lightning, share of 200 kV/m at the ground", "", .3, 1.5, .1, 1), z0: num("Roughness of the ground", "m", .01, 1.5, .01, .1), wet: num("Wetness of the soil", "", 0, 1, .05, .3), alb: num("Reflectivity of the ground", "", .05, .6, .05, .2), smoke: num("Smoke released in the middle", "kg/s", 0, 200, 5, 20), nox: num("Exhaust released in the middle", "mol/s", 0, 500, 10, 50), o3: num("Background ozone", "ppb", 0, 120, 5, 40), bubr: num("Radius of the warm bubble", "km", 4, 20, 1, 10), noise: num("Random warm and cool spots", "K", 0, 1, .1, 0), dp: num("Pressure drop of the first swirl", "hPa", 2, 30, .5, 11.15), rp: num("Radius of the first swirl", "km", 80, 300, 10, 200) },
+  "Grid and time": { width: num("West to east", "km", 16, 6000, 1, 128), height: num("South to north (0: square)", "km", 0, 6000, 1, 0), dx: num("Grid spacing (0: from the list)", "m", 0, 100000, 1, 0), dts: num("Time step (0: automatic)", "s", 0, 180, .1, 0), nz: num("Levels", "", 20, 120, 1, 40), top: num("Model top", "km", 14, 30, 1, 20), hours: num("Run length", "hours", .1, 240, .1, 3), out: num("Output interval (0: automatic)", "min", 0, 720, 1, 0) },
+  "Processes": { ice: flag("Ice microphysics", 1), elec: flag("Charge and lightning", 0), chem: flag("Smoke and ozone chemistry", 0), surface: flag("Surface fluxes and friction", 1), sun: flag("Solar heating", 1), cool: flag("Radiative cooling", 1), turn: flag("Coriolis force", 1), ocean: flag("Ocean cooling", 0), open: flag("Open boundaries", 1) },
+  "Constants": { K: num("Eddy viscosity", "m\u00b2/s", 0, 20000, 50, 500), Ks: num("Eddy diffusivity", "m\u00b2/s", 0, 5000, 50, 1500), zrat: num("Vertical to horizontal mixing", "", 0, 1, .05, 1), brk: num("Breakdown field (1 = 200 kV/m)", "", .3, 1.5, .1, 1), z0: num("Roughness length", "m", .01, 1.5, .01, .1), wet: num("Soil moisture", "", 0, 1, .05, .3), alb: num("Surface albedo", "", .05, .6, .05, .2), smoke: num("Smoke source", "kg/s", 0, 200, 5, 20), nox: num("NOx source", "mol/s", 0, 500, 10, 50), o3: num("Background ozone", "ppb", 0, 120, 5, 40), bubr: num("Warm bubble radius", "km", 4, 20, 1, 10), noise: num("Random perturbations", "K", 0, 1, .1, 0), dp: num("Initial pressure deficit", "hPa", 2, 30, .5, 11.15), rp: num("Initial vortex radius", "km", 80, 300, 10, 200) },
 };
 const FLAT = Object.assign({}, ...Object.values(TECH));
 export function techDefaults(name, land = true) {
@@ -102,7 +102,7 @@ export function factors(name, p, t, where) {
     air: [lower("shear", 0, "Wind change with height", "same wind at every height"), lower("humidity", 11, "Humid air", "11 g/kg near the ground"), off("ice", "Ice", "no freezing")],
     place: [{ label: "Wind change with height", other: "same wind at every height", apply: (q, u, w) => { w.calm = true; } }, { label: "Humidity of the air", other: "20% less moisture", apply: q => { q.damp = p.damp - 20; } }, off("ice", "Ice", "no freezing"), off("surface", "Sun and ground", "no exchange with the ground")],
     hurricane: [lower("sst", 27, "Warm sea", "27 \u00b0C"), { label: "Dry air or humid air aloft", other: p.moist > 70 ? "60% of normal" : "100% of normal", apply: q => { q.moist = p.moist > 70 ? 60 : 100; } }, { label: "Wind change with height", other: p.shear > 5 ? "none" : "12 m/s", apply: q => { q.shear = p.shear > 5 ? 0 : 12; } }, off("ocean", "Stirring of the sea", "sea stays warm")],
-    data: [off("ice", "Ice", "no freezing"), off("surface", "Ground and sea", "no exchange with the surface"), off("cool", "Heat loss to space", "none"), p.push ? lower("push", 0, "Extra warm bubble", "no bubble") : null] }[name];
+    data: [off("ice", "Ice", "no freezing"), off("surface", "Ground and sea", "no exchange with the surface"), off("cool", "Radiative cooling", "none"), p.push ? lower("push", 0, "Extra warm bubble", "no bubble") : null] }[name];
   return L.filter(Boolean);
 }
 export const METRICS = { supercell: "wmax", outflow: "gust", lightning: "flashes", air: "wmax", place: "wmax", hurricane: "wind", data: "rain" };

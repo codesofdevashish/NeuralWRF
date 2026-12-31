@@ -1,4 +1,4 @@
-// The page: recorded storm at the top, the check, the choices, the run. All model work happens in engine/worker.js.
+// The model page: the check, the choices, the run. All model work happens in engine/worker.js.
 import { EXPERIMENTS, METRIC, METRICS, NEURAL, TECH, coarsest, cases, configure, defaults, plan, seconds, shapley, size, spacing, span, techDefaults, techUses } from "./plan.js";
 import { GpuEngine } from "./engine/gpu.js";
 import { place } from "./engine/reader.js";
@@ -15,39 +15,6 @@ const el = (t, c, s) => { const e = document.createElement(t); if (c) e.classNam
 let toastTimer; const toast = s => { $("toast").textContent = s; $("toast").classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.remove("show"), 6000); };
 const clock = s => { s = Math.round(s); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 const took = s => s < 90 ? `${Math.max(1, Math.round(s))} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
-
-/* ---------- links that depend on where the page is hosted ---------- */
-(() => {
-  const own = document.querySelector("meta[name=repository]").content, m = location.hostname.match(/^([\w-]+)\.github\.io$/), first = location.pathname.split("/")[1];
-  const repo = own || (m && `${m[1]}/${first && !first.includes(".") ? first : m[0]}`);
-  if (!repo || own === "none") return;
-  document.querySelectorAll("[data-repo-only]").forEach(e => e.hidden = false);
-  document.querySelectorAll("[data-repo]").forEach(e => e.href = `https://github.com/${repo}${e.dataset.repo}`);
-})();
-
-/* ---------- the recorded storm ---------- */
-let heroQuiet = false;                                   // true while a check or run needs the computer
-(async () => {
-  let view; try { view = new View3D($("heroView"), { drag: false }); } catch { return; }
-  const m = await (await fetch("storm.json")).json(), b = new Uint8Array(await new Response((await fetch("storm.bin")).body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
-  const { nx, ny, nz } = m, L = nx * ny, N = L * nz, S = 3 * N + L;
-  view.set(m.minutes.map((_, f) => { const s = b.subarray(f * S, (f + 1) * S), data = new Uint8Array(4 * N); for (let i = 0; i < N; i++) { data[4 * i] = s[i]; data[4 * i + 1] = s[N + i]; data[4 * i + 2] = s[2 * N + i]; } return { volume: { nx, ny, nz, data }, rain: { nx, ny, bytes: s.slice(3 * N) }, km: m.km }; }));
-  const last = m.minutes.length - 1, note = $("heroNote").firstElementChild, step = m.minutes[1] - m.minutes[0], at = p => { view.show(p); note.textContent = `Recorded run, ${m.grid_m / 1000} km grid, minute ${Math.round(m.minutes[0] + p * step)}`; };
-  show("heroNote"); let playing = !still, seen = true, t = still ? last : 3, prev = 0, wait = 0, cost = 0;
-  const label = () => $("heroPause").textContent = playing ? "Pause" : "Play"; label();
-  $("heroPause").onclick = () => { playing = !playing; if (playing && t >= last) t = 0; label(); };
-  new IntersectionObserver(e => seen = e[0].isIntersecting).observe($("heroView"));
-  view.dist = 62; const place = () => { view.shift = innerWidth > 860 ? [.34, -.24] : [0, -.42]; view.draw(); }; place(); addEventListener("resize", place);
-  at(t); view.scale = innerWidth > 1500 ? .8 : 1;
-  requestAnimationFrame(function tick(now) {
-    requestAnimationFrame(tick);
-    const dt = Math.min(.1, (now - prev) / 1000); if (now - prev < 30) return; prev = now;
-    if (!playing || !seen || heroQuiet || document.hidden) return;
-    if (t >= last) { wait += dt; if (wait > 3) { wait = 0; t = 0; } return; }
-    t = Math.min(last, t + dt * 1.6); view.az = -2.45 + .22 * Math.sin(t / last * Math.PI); at(t);
-    cost = .9 * cost + .1 * dt; if (cost > .06 && view.scale > .35) { view.scale *= .85; cost = 0; }   // slow graphics: fewer pixels
-  });
-})().catch(() => { });
 
 /* ---------- choices, and links that carry them ---------- */
 const names = Object.keys(EXPERIMENTS), today = new Date(Date.now() - 864e5).toISOString().slice(0, 10), full = () => EXPERIMENTS[pick.name].kind === "full";
@@ -67,7 +34,14 @@ function fromHash(h) {
   return true;
 }
 let asked = fromHash(location.hash);
-if (asked) requestAnimationFrame(() => $("run").scrollIntoView());
+if (!asked && Object.hasOwn(EXPERIMENTS, location.hash.slice(1))) pick.name = location.hash.slice(1);
+
+addEventListener("hashchange", () => { const h = location.hash.slice(1); if (Object.hasOwn(EXPERIMENTS, h)) { pick.name = h; pick.dx = null; pick.neural = false; } else if (!(asked = fromHash(location.hash))) return; if (profile && !busy) { setTab("setup"); choose(); } });
+
+/* ---------- setup and results are two views of one page ---------- */
+let tab = "setup";
+function setTab(t) { tab = t; show("stageReady", t === "setup" && !!profile); show("stageRun", t === "run"); show("tabs", !!R); $("tabSetup").setAttribute("aria-pressed", t === "setup"); $("tabRun").setAttribute("aria-pressed", t === "run"); if (t === "setup" && profile) { drawWhere(); skew(); } }
+$("tabSetup").onclick = () => setTab("setup"); $("tabRun").onclick = () => setTab("run");
 
 /* ---------- the check ---------- */
 let worker, profile = null, watchdog, busy = null;
@@ -76,40 +50,37 @@ const STAGES = ["Loading", "Checking the processor", "Timing the processor", "Ch
 
 function check(skipGpu = false) {
   if (busy) return;
-  busy = "check"; heroQuiet = true; show("stageCheck"); show("stageReady", false); show("checkBar"); $("check").disabled = true;
+  busy = "check"; show("stageCheck"); show("stageReady", false); show("deviceBox", false); $("experiments").replaceChildren(); show("checkBar"); show("check", false);
   const fill = $("checkBar").firstElementChild; fill.style.width = "4%";
-  const stop = () => { clearTimeout(watchdog); busy = null; heroQuiet = false; $("check").disabled = false; show("checkBar", false); };
+  const stop = () => { clearTimeout(watchdog); busy = null; show("checkBar", false); };
   spawn(m => {
     clearTimeout(watchdog);
     if (m.type === "stage") {
       $("checkSay").textContent = `${m.text}\u2026`; fill.style.width = `${8 + 90 * Math.max(0, STAGES.findIndex(s => m.text.startsWith(s))) / STAGES.length}%`;
-      watchdog = m.gpu ? setTimeout(() => { stop(); check(true); }, 60000) : setTimeout(() => { stop(); worker?.terminate(); $("checkSay").textContent = "The check got no answer for two minutes. Check your connection, reload the page and try again."; }, 120000);
+      watchdog = m.gpu ? setTimeout(() => { stop(); check(true); }, 60000) : setTimeout(() => { stop(); worker?.terminate(); show("check"); $("checkSay").textContent = "No answer for two minutes. Check your connection and try again."; }, 120000);
     } else if (m.type === "checked") { stop(); worker.terminate(); worker = null; profile = { ...m.profile, engine: ENGINE, agent: navigator.userAgent, when: Date.now() }; store.set("profile", profile); $("checkSay").textContent = ""; ready(true); }
-    else if (m.type === "failed") { stop(); $("checkSay").textContent = /could not be loaded|fetch/i.test(m.message) ? "Part of the model could not be downloaded. Check your connection and try again." : typeof WebAssembly === "undefined" || /wasm|WebAssembly|compile|SIMD/i.test(m.message) ? "This browser cannot run the model. Try a current Chrome, Edge, Firefox or Safari." : `The check could not finish: ${m.message} Try again, or use another browser.`; $("check").textContent = "Check again"; }
+    else if (m.type === "failed") { stop(); $("checkSay").textContent = /could not be loaded|fetch/i.test(m.message) ? "Part of the model could not be downloaded. Check your connection and try again." : typeof WebAssembly === "undefined" || /wasm|WebAssembly|compile|SIMD/i.test(m.message) ? "This browser cannot run the model. Try a current Chrome, Edge, Firefox or Safari." : `The check could not finish: ${m.message} Try again, or use another browser.`; show("check"); }
   }).postMessage({ cmd: "check", skipGpu });
 }
 $("check").onclick = () => check();
-$("heroGo").onclick = () => { if (!profile && !busy) check(); };
 
 /* ---------- what the check allows ---------- */
 const hints = () => ({ phone, memory: navigator.deviceMemory, calibration: store.get("calibration") });
 const plans = () => plan(profile, pick.name, pick.neural, hints(), tech(), where());
 function ready(focus) {
-  show("stageCheck", false); show("stageReady");
+  show("stageCheck", false); show("deviceBox"); setTab(tab);
   setMode(store.get("mode") === "technical");
-  const p = plan(profile, "supercell", false, hints()), fit = p.grids.filter(g => g.ok), best = p.grids.find(g => g.spacing === p.choice);
-  $("verdict").textContent = !best ? "This device cannot run a storm here" : fit.at(-1).spacing === best.spacing ? `Your ${phone ? "phone" : "computer"} can grow a storm on a ${spacing(best.spacing)} grid in ${span(best.seconds)}` : `Your ${phone ? "phone" : "computer"} can grow a storm in ${span(best.seconds)}, or a finer one if you wait`;
-  const box = $("devices"); box.replaceChildren();
-  const cpu = el("p"); cpu.append(el("b", "", "Processor: "), profile.cpu.ok ? "gives the right answers." + (profile.cpu.full?.ok ? "" : " The newer parts (hurricane, lightning, chemistry, places) do not pass, so they are switched off.") : "its answers do not match the reference, so it is not used."); box.append(cpu);
-  const g = profile.gpu, gpu = el("p"); gpu.append(el("b", "", "Graphics card: "), g.ok ? `gives the right answers${g.label ? ` (${g.label})` : ""}${g.software ? ", but the browser is imitating it in software, so it is slow" : ""}.${g.full?.ok ? " It can run everything except lightning." : " It is used for the splitting thunderstorm only."}` : g.reason); box.append(gpu);
-  const again = el("p"), b = el("button", "", "Check again"); b.onclick = () => check(); again.append(`Checked ${Date.now() - profile.when < 6e5 ? "just now" : new Date(profile.when).toLocaleDateString(undefined, { day: "numeric", month: "long" })}. The result stays in this browser. `, b); box.append(again);
+  const g = profile.gpu, cpuOk = profile.cpu.ok, box = $("devices"), b = el("button", "plain", "Check again"), last = el("p"); b.onclick = () => { if (!busy) check(); };
+  $("deviceSay").textContent = g.ok && !g.software ? `Runs on your ${g.full?.ok ? "graphics card" : "processor and graphics card"}` : cpuOk ? "Runs on your processor" : "This device cannot run the model"; last.append(b);
+  box.replaceChildren(el("p", "", `Processor: ${cpuOk ? profile.cpu.full?.ok ? "ready" : "ready for the supercell and the cold outflow only" : "gives wrong answers, not used"}.`), el("p", "", `Graphics card: ${g.ok ? `${g.label || "ready"}${g.software ? ", imitated in software and slow" : ""}. ${g.full?.ok ? "Used for everything except lightning." : "Used for the supercell only."}` : g.reason}`), last);
   choose();
   if (local) { show("pathBox"); if (!ready.done) { ready.done = true; fromProgram().catch(e => { $("fileSay").textContent = e.message; }); } }
-  if (focus) { $("verdict").tabIndex = -1; $("verdict").focus({ preventScroll: true }); }
+  if (focus) $("expTitle").focus({ preventScroll: true });
 }
 function choose() {
   const e = EXPERIMENTS[pick.name], box = $("experiments"); box.replaceChildren();
-  for (const [k, x] of Object.entries(EXPERIMENTS)) { const l = el("label"), r = el("input"); r.type = "radio"; r.name = "experiment"; r.checked = k === pick.name; r.onchange = () => { pick.name = k; pick.dx = null; pick.neural = false; choose(); box.querySelector(":checked").focus(); }; const b = el("b", "", x.title); l.append(r, b, el("span", "", x.about), el("small", "", x.like === "WRF" ? "The storm core of WRF" : x.like.startsWith("with") ? "Can use a neural network" : k === "data" ? "Real cases, in the manner of WRF, HWRF and WRF-Chem" : `In the manner of ${x.like}`)); box.append(l); }
+  for (const [k, x] of Object.entries(EXPERIMENTS)) { const l = el("label"), r = el("input"); r.type = "radio"; r.name = "experiment"; r.checked = k === pick.name; r.onchange = () => { pick.name = k; pick.dx = null; pick.neural = false; setTab("setup"); choose(); box.querySelector(":checked").focus(); }; l.append(r, el("b", "", x.title), el("small", "", x.tag)); box.append(l); }
+  $("expTitle").textContent = e.title; $("expAbout").textContent = e.about;
   const ps = $("params"); ps.replaceChildren();
   for (const [k, d] of Object.entries(e.params)) { const w = el("div", "param"), l = el("label"), o = el("output"), r = el("input"), set = () => { o.textContent = `${+(+r.value).toFixed(1)} ${d.unit}`; r.setAttribute("aria-valuetext", o.textContent); }; r.type = "range"; r.id = `p-${k}`; l.htmlFor = r.id; Object.assign(r, { min: d.min, max: d.max, step: d.step, value: pick.params[pick.name][k] }); r.oninput = () => { pick.params[pick.name][k] = +r.value; set(); }; set(); l.append(el("span", "", d.label), o); w.append(l, r); ps.append(w); }
   drawWhere(); drawTech();
@@ -122,13 +93,13 @@ function reach() {
   asked = false; box.replaceChildren(); box.setAttribute("role", "radiogroup"); box.setAttribute("aria-label", "Grid");
   for (const g of p.grids) {
     const b = el("button", "rung"); b.setAttribute("role", "radio"); b.setAttribute("aria-checked", g.spacing === pick.dx); b.append(el("b", "", spacing(g.spacing)));
-    if (g.ok) { const t = el("span"), i = el("i", g.device === "gpu" ? "gpu" : ""); i.style.width = `${Math.max(3, 100 * Math.log(Math.max(1.5, g.seconds)) / top)}%`; t.append(i); b.append(t, el("span", "", `${span(g.seconds)} on the ${dev[g.device]}`)); b.onclick = () => { pick.dx = g.spacing; reach(); box.querySelector("[aria-checked=true]")?.focus(); }; }
+    if (g.ok) { const t = el("span"), i = el("i", g.device === "gpu" ? "gpu" : ""); i.style.width = `${Math.max(3, 100 * Math.log(Math.max(1.5, g.seconds)) / top)}%`; t.append(i); b.append(t, el("span", "", span(g.seconds).replace("about ", "") + (profile.gpu.ok ? `, ${dev[g.device]}` : ""))); b.onclick = () => { pick.dx = g.spacing; reach(); box.querySelector("[aria-checked=true]")?.focus(); }; }
     else { b.setAttribute("aria-disabled", "true"); b.append(el("span", "", g.reason)); }
     box.append(b);
   }
   const g = p.grids.find(x => x.spacing === pick.dx), lacks = pick.name === "data" && !where().info; $("start").disabled = !g || !!busy || lacks;
   $("wrfBox").hidden = true;
-  $("sum").textContent = lacks ? "Choose your files first." : !p.grids.length ? "This area is too small or too large for the grids on offer. Change its size, or set your own grid spacing." : g ? `${g.cfg.nx} \u00d7 ${g.cfg.ny} \u00d7 ${g.cfg.nz} = ${g.cells.toLocaleString("en")} grid cells, ${g.steps.toLocaleString("en")} time steps of ${+g.cfg.dt.toFixed(2)} s, ${size(g.bytes)} of memory` : "";
+  const simple = !document.body.classList.contains("technical"); $("sum").textContent = lacks ? "Choose your files first." : !p.grids.length ? "No grid fits this area. Change its size or set your own grid spacing." : !g ? "" : simple ? `${span(g.seconds).replace(/^a/, "A")} on your ${dev[g.device]}` : `${g.cfg.nx} \u00d7 ${g.cfg.ny} \u00d7 ${g.cfg.nz} = ${g.cells.toLocaleString("en")} grid cells, ${g.steps.toLocaleString("en")} time steps of ${+g.cfg.dt.toFixed(2)} s, ${size(g.bytes)} of memory`;
 }
 $("link").onclick = async () => { const u = location.href.split("#")[0] + toHash(); history.replaceState(null, "", toHash()); try { await navigator.clipboard.writeText(u); toast(pick.name === "data" ? "Link copied. It holds the settings, not your files." : "Link copied. Whoever opens it gets the same set-up, checked against their own computer."); } catch { toast("The address bar now holds the link to this set-up."); } };
 
@@ -150,17 +121,17 @@ function launch(run) {
   if (pool.length) stopAsk();
   const { cfg, steps } = run, box = run.data?.spec, big = Math.max(cfg.lx, cfg.ly) / 1e3, s = cfg.wide ? 110 / big : Math.min(1, 160 / big), high = Math.max(cfg.lz / 1e3 * s, cfg.kind === 2 ? 12 : 0), tall = 1.25 * high / (cfg.lz / 1e3 * s);
   R = { ...run, bolts: [], frames: [], pos: 0, follow: true, playing: false, state: "running", ranges: {}, done: run.resume?.steps || 0, from: run.resume?.steps || 0, km: [cfg.lx / 1e3 * s, cfg.ly / 1e3 * s, high], hours: steps * cfg.dt >= 12 * 3600, t0: box && run.set?.where?.info ? run.set.where.info.times[run.data.first] : run.t0 };
-  busy = "run"; heroQuiet = true; if (profile) reach();
-  show("stageRun"); $("runTitle").textContent = R.title; $("runSay").textContent = R.halved ? "The first try became unstable, so it starts again with half the time step." : "Starting\u2026"; $("runBar").firstElementChild.style.width = "0"; show("runBar"); show("why", false); $("answer").replaceChildren(); saves(false);
-  $("tall").textContent = `Drag to turn. Heights are drawn ${tall < 1.3 ? "a quarter" : `about ${Math.round(tall)} times`} taller than true.`; show("player", false); show("threeD", false); $("chart").replaceChildren(); $("checks").replaceChildren(); $("pause").textContent = "Pause"; show("pause"); show("stop");
+  busy = "run"; if (profile) reach();
+  setTab("run"); $("runTitle").textContent = R.title; $("runSay").textContent = R.halved ? "The first try became unstable, so it starts again with half the time step." : "Starting\u2026"; $("runBar").firstElementChild.style.width = "0"; show("runBar"); show("why", false); $("answer").replaceChildren(); saves(false);
+  $("tall").textContent = tall < 1.3 ? "Drag to turn" : `Drag to turn. Height stretched ${Math.round(tall)} times`; show("player", false); show("threeD", false); $("chart").replaceChildren(); $("checks").replaceChildren(); show("checksBox", false); $("pause").textContent = "Pause"; show("pause"); show("stop");
   R.paint = makeMaps($("panels"), R.name, cfg);
   if (cfg.kind) { show("threeD"); if (view === undefined) try { view = new View3D($("view")); } catch { view = null; } if (!view) show("threeD", false); else { view.clear(); view.set(R.frames); } }
   spawn(message).postMessage({ cmd: "start", cfg, device: R.g.device, steps, every: R.every, id: 1, data: R.data, resume: R.resume });
-  $("runTitle").focus({ preventScroll: true }); $("stageRun").scrollIntoView();
+  $("runTitle").focus({ preventScroll: true }); scrollTo(0, 0);
   navigator.wakeLock?.request("screen").then(w => { if (busy === "run") wake = w; else w.release(); }).catch(() => { });
 }
 $("start").onclick = begin;
-function rest() { busy = null; heroQuiet = false; wake?.release().catch(() => { }); wake = null; if (profile) reach(); }
+function rest() { busy = null; wake?.release().catch(() => { }); wake = null; if (profile) reach(); }
 
 function message(m) {
   if (!R) return;
@@ -178,7 +149,7 @@ function message(m) {
     show("runBar", false); show("pause", false); show("stop", false); saves(true); rest();
     $("runSay").textContent = `Finished in ${took(m.busy)} on your ${R.g.device === "gpu" ? "graphics card" : "processor"}${R.halved ? `, with a time step of ${+R.cfg.dt.toFixed(2)} s because a longer one was unstable` : ""}. ${verdict()}`; checks(); why();
     if (R.frames.length > 1 && !still) { R.follow = false; R.pos = 0; play(true); }
-  } else if (m.type === "state") { const b = m.restart ? restartFile(m, R.title, R.name) : netcdf(m, R.title), a = el("a"); a.href = URL.createObjectURL(b); a.download = `neuralwrf-${m.restart ? "saved" : R.name}-${Math.round(R.cfg.lx / R.cfg.nx)}m-${Math.round(m.time)}s.nc`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); $("save").disabled = $("keep").disabled = false; toast(m.restart ? `Saved ${a.download} (${size(b.size)}). To go on, open it under "Your own weather files"${R.data ? ", together with the files this run started from" : ""}.` : `Saved ${a.download} (${size(b.size)}). It holds the state at ${clock(m.time)}.`); }
+  } else if (m.type === "state") { const b = m.restart ? restartFile(m, R.title, R.name) : netcdf(m, R.title), a = el("a"); a.href = URL.createObjectURL(b); a.download = `neuralwrf-${m.restart ? "saved" : R.name}-${Math.round(R.cfg.lx / R.cfg.nx)}m-${Math.round(m.time)}s.nc`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); $("save").disabled = $("keep").disabled = false; toast(m.restart ? `Saved ${a.download} (${size(b.size)}). To go on, open it under "Your own files"${R.data ? ", together with the files this run started from" : ""}.` : `Saved ${a.download} (${size(b.size)}). It holds the state at ${clock(m.time)}.`); }
   else if (m.type === "failed" && m.message === "unstable" && (R.halved || 0) < 2) { worker?.terminate(); worker = null; busy = null; const { cfg, steps, every, resume } = R; launch({ ...R, halved: (R.halved || 0) + 1, cfg: { ...cfg, dt: cfg.dt / 2 }, steps: steps * 2, every: every * 2, resume: resume && { ...resume, steps: resume.steps * 2 } }); }   // what a WRF user would do by hand
   else if (m.type === "failed") {
     R.state = "failed"; worker?.terminate(); worker = null; show("runBar", false); show("pause", false); show("stop", false); saves(false);
@@ -189,7 +160,7 @@ function message(m) {
 }
 function status() { const left = R.spent > 1 ? R.spent * (R.steps - R.done) / (R.done - R.from) : null; $("runBar").firstElementChild.style.width = `${100 * (R.done - R.from) / (R.steps - R.from)}%`; $("runSay").textContent = `${R.state === "paused" ? "Paused at" : "Running on your " + (R.g.device === "gpu" ? "graphics card" : "processor") + ":"} ${R.hours ? "hour" : "minute"} ${Math.floor(R.done * R.cfg.dt / unit())} of ${Math.round(R.steps * R.cfg.dt / unit())}${R.state === "paused" ? "." : left === null ? "." : `, ${span(left)} left. Keep this tab open.`}`; }
 $("pause").onclick = () => { const p = R.state === "running"; R.state = p ? "paused" : "running"; worker.postMessage({ cmd: p ? "pause" : "resume" }); $("pause").textContent = p ? "Continue" : "Pause"; if (R.done) status(); else $("runSay").textContent = p ? "Paused." : "Running."; };
-$("stop").onclick = () => { const was = R.state; R.state = "stopped"; worker.postMessage({ cmd: "pause" }); show("runBar", false); show("pause", false); show("stop", false); if (was === "paused") saves(true); $("runSay").textContent = `Stopped at ${R.hours ? "hour" : "minute"} ${Math.floor((R.done || 0) * R.cfg.dt / unit())}. Everything up to then is below.`; rest(); checks(); why(); };
+$("stop").onclick = () => { const was = R.state; R.state = "stopped"; worker.postMessage({ cmd: "pause" }); show("runBar", false); show("pause", false); show("stop", false); if (was === "paused") saves(true); $("runSay").textContent = `Stopped at ${R.hours ? "hour" : "minute"} ${Math.floor((R.done || 0) * R.cfg.dt / unit())}. `; rest(); checks(); why(); };
 for (const k of ["save", "keep"]) $(k).onclick = () => { $("save").disabled = $("keep").disabled = true; worker.postMessage({ cmd: "state", restart: k === "keep" }); };
 addEventListener("beforeunload", e => { if (busy === "run") e.preventDefault(); });
 
@@ -206,7 +177,7 @@ function chart() {
   if (hur) h = `<h3>Strongest wind 10 m above the ${sea ? "sea" : "surface"}</h3>${line([{ n: "Wind", c: "#bd2f18", x, y: y(a => a.gust) }], xn, "m/s")}<h3>${sea ? "Pressure in the centre" : "Lowest pressure at the surface"}</h3>${line([{ n: "Lowest pressure", c: "#1d55b5", x, y: y(a => a.pmin), free: true }], xn, "hPa")}`;
   else h = `<h3>Strongest winds up and down</h3>${line([{ n: "Rising air", c: "#bd2f18", x, y: y(a => a.wmax) }, { n: "Sinking air", c: "#1d55b5", dash: "7 5", x, y: y(a => -a.wmin) }], xn, "m/s")}`;
   if (R.cfg.par?.ELEC) h += `<h3>Lightning</h3>${line([{ n: R.hours ? "Flashes per hour" : "Flashes per minute", c: "#7a3fa8", x: x.slice(1), y: R.frames.slice(1).map((f, i) => (f.stats.flashes - R.frames[i].stats.flashes) / (x[i + 1] - x[i])) }], xn, R.hours ? "per hour" : "per minute")}`;
-  $("chart").innerHTML = h;
+  $("chart").innerHTML = h.split(/(?=<h3>)/).map(x => `<div>${x}</div>`).join("");
 }
 const peak = () => Math.max(...R.frames.map(f => f.stats.wmax));
 // distance from the centre to where the air at the ground is 1 K colder
@@ -221,15 +192,15 @@ function checks() {
   if (R.standard && R.state === "done") { const x = front(); if (x) li.push(`Front position: ${x.toFixed(2)} km. The published 25 m reference is ${REF_FRONT} km.`); }
   if (R.cfg.par?.RIM) li[0] = "The edges are open, so air and water may enter and leave.";
   if (R.cfg.par?.ELEC) li.push(`Strongest electric field now: ${Math.round(s.field / 1000)} kV/m. Lightning starts at about ${Math.round(201.7 * R.cfg.par.BREAK)} kV/m near the ground and less higher up.`);
-  const u = el("ul"); u.append(...li.map(t => el("li", "", t))); $("checks").replaceChildren(el("h3", "", "Checks on this run"), u);
+  const u = el("ul"); u.append(...li.map(t => el("li", "", t))); $("checks").replaceChildren(u); show("checksBox");
 }
 const REF_FRONT = "15.53";
 
 /* ---------- simple and technical ---------- */
-function setMode(t) { document.body.classList.toggle("technical", t); document.querySelector(`input[name=mode][value=${t ? "technical" : "simple"}]`).checked = true; $("modeSay").textContent = t ? "Every switch and constant, soundings, and files for the real WRF." : "A few plain choices. Everything else is set for you."; store.set("mode", t ? "technical" : "simple"); skew(); }
-document.querySelectorAll("input[name=mode]").forEach(i => i.onchange = () => { setMode(i.value === "technical"); drawTech(); });
+function setMode(t) { document.body.classList.toggle("technical", t); document.querySelector(`input[name=mode][value=${t ? "technical" : "simple"}]`).checked = true; store.set("mode", t ? "technical" : "simple"); skew(); }
+document.querySelectorAll("input[name=mode]").forEach(i => i.onchange = () => { setMode(i.value === "technical"); drawTech(); reach(); });
 function drawTech() {
-  const box = $("tech"); box.replaceChildren(); const t = tech(); if (!t) { box.append(el("p", "soft", "This experiment has no further switches. The full-physics ones do: place, hurricane, lightning, smoke and ozone.")); return; }
+  const box = $("tech"); box.replaceChildren(); const t = tech(); if (!t) { box.append(el("p", "soft", "This experiment has no further switches. ")); return; }
   for (const [g, items] of Object.entries(TECH)) {
     const f = el("fieldset"), grid = el("div", "grid"); f.append(el("legend", "", g), grid);
     for (const [k, d] of Object.entries(items)) {
@@ -239,7 +210,7 @@ function drawTech() {
     }
     if (grid.children.length) box.append(f);
   }
-  const b = el("button", "", "Back to the usual values"); b.onclick = () => { delete pick.tech[pick.name]; drawTech(); reach(); drawWhere(); }; box.append(b);
+  const b = el("button", "", "Reset to defaults"); b.onclick = () => { delete pick.tech[pick.name]; drawTech(); reach(); drawWhere(); }; box.append(b);
 }
 $("wrf").onclick = () => {
   if (!pick.dx) return;
@@ -259,11 +230,11 @@ function drawWhere() {
   if (!landReady) { landReady = true; loadLand().then(() => { for (const v of Object.values(pick.where)) v.land = isLand(v.lat, v.lon); map.zoom(.3, w.lat, w.lon); drawWhere(); }).catch(() => { landReady = false; }); }
   const h = pick.name === "hurricane", own = pick.name === "data", t = tech(); map.set(w, t.width, t.height || t.width, own ? w.info?.box : null); $("lat").max = own ? 80 : 60; $("lat").min = -$("lat").max; for (const k of ["dayField", "hourField"]) show(k, !own); show("fileBox", own); if (own) drawFiles();
   $("spot").textContent = `${placeName(w)}, ${w.land ? "land" : "sea"}`; for (const k of ["lat", "lon", "day", "hour"]) if (document.activeElement !== $(k)) $(k).value = w[k]; $("day").max = new Date(Date.now() + 6 * 864e5).toISOString().slice(0, 10);
-  show("airBox", !h && !own); if (own) { $("skew").hidden = true; return; } if (h) { if (w.land) $("spot").textContent += ". A hurricane needs sea, so the model treats the whole area as sea"; $("skew").hidden = true; return; }
+  show("airBox", !h && !own); show("airView", !h && !own); if (own) { $("skew").hidden = true; return; } if (h) { if (w.land) $("spot").textContent += ". A hurricane needs sea, so the model treats the whole area as sea"; $("skew").hidden = true; return; }
   show("typical", !!w.rows); const rows = w.rows || table(typicalStorm(15, 14), 1e5), g = ingredients(rows), box = $("mix"), dl = el("dl");
   for (const [a, b] of plainWords(g)) dl.append(el("dt", "", a), el("dd", "", b)); const tl = el("dl", "techOnly"), km = v => v === null ? "none" : `${(v / 1000).toFixed(1)} km`;
   for (const [a, b] of [["CAPE", `${Math.round(g.cape)} J/kg`], ["CIN", g.cin === null ? "none" : `${Math.round(g.cin)} J/kg`], ["Cloud base", km(g.lcl)], ["Free rise from", km(g.lfc)], ["Storm top", km(g.el)], ["Freezing level", km(g.zero)], ["Shear 0 to 6 km", `${g.shear.toFixed(0)} m/s`], ["Helicity 0 to 3 km", `${Math.round(g.srh)} m\u00b2/s\u00b2`], ["Water in the column", `${g.pw.toFixed(0)} mm`]]) tl.append(el("dt", "", a), el("dd", "", b));
-  box.replaceChildren(el("p", "small", w.rows ? `Air: ${w.source}.` : "Air: a typical storm day, not this place. Press the button for the real air."), dl, tl); w.g = g; w.shown = rows; skew();
+  box.replaceChildren(el("p", "small", w.rows ? `Air: ${w.source}.` : "Using a typical storm day until you get the real air."), dl, tl); w.g = g; w.shown = rows; skew();
 }
 function skew() {                                          // temperature, dew point and the rising parcel, slanted as on a weather balloon chart
   const w = where(), c = $("skew"); c.hidden = !(w?.g && pick.name === "place" && document.body.classList.contains("technical")); if (c.hidden) return;
@@ -272,7 +243,7 @@ function skew() {                                          // temperature, dew p
   x.strokeStyle = "rgba(19,33,31,.16)"; x.fillStyle = "#13211f"; for (let z = 0; z <= 15000; z += 5000) { x.beginPath(); x.moveTo(38, Y(z)); x.lineTo(W, Y(z)); x.stroke(); x.fillText(`${z / 1000} km`, 3, Y(z) + 4); } for (let t = -120; t <= 40; t += 20) { x.beginPath(); x.moveTo(X(t + 273.15, 0), Y(0)); x.lineTo(X(t + 273.15, Z), Y(Z)); x.stroke(); if (t >= -20) x.fillText(`${t}\u00b0C`, X(t + 273.15, 0) - 10, H - 8); }
   x.save(); x.beginPath(); x.rect(38, 0, W, Y(0)); x.clip(); const draw = (f, col, dash) => { x.strokeStyle = col; x.lineWidth = 2.2; x.setLineDash(dash); x.beginPath(); for (let z = 0; z <= Z; z += 200) { const v = f(z); if (v === null || v === undefined) break; z ? x.lineTo(X(v, z), Y(z)) : x.moveTo(X(v, z), Y(z)); } x.stroke(); };
   draw(z => interp(w.shown, z, r => r.T), "#bd2f18", []); draw(z => interp(w.shown, z, td), "#1d55b5", []); draw(z => w.g.trace[z / 100], "#13211f", [5, 4]); x.restore();
-  x.fillStyle = "#bd2f18"; x.fillText("temperature", 60, 16); x.fillStyle = "#1d55b5"; x.fillText("dew point", 136, 16); x.fillStyle = "#13211f"; x.fillText("rising parcel (dashed)", 200, 16);
+  x.fillStyle = "#fff"; x.fillRect(40, 1, W - 41, 22); x.fillStyle = "#bd2f18"; x.fillText("temperature", 60, 16); x.fillStyle = "#1d55b5"; x.fillText("dew point", 136, 16); x.fillStyle = "#13211f"; x.fillText("rising parcel (dashed)", 200, 16);
 }
 addEventListener("resize", skew);
 for (const k of ["lat", "lon"]) $(k).onchange = () => { const a = +$("lat").value, b = +$("lon").value; if (Number.isFinite(a) && Number.isFinite(b)) { moveTo(a, Math.max(-180, Math.min(180, b))); map?.zoom(1, where().lat, where().lon); } };
@@ -282,7 +253,7 @@ $("zoomIn").onclick = () => map?.zoom(.6, where().lat, where().lon); $("zoomOut"
 $("getAir").onclick = async () => {
   const w = where(), key = `${w.lat} ${w.lon} ${w.day} ${w.hour}`, say = t => $("airSay").textContent = t; $("getAir").disabled = true; say("Asking for the air above this place\u2026");
   try { const a = await fetchWeather(w.lat, w.lon, w.day, w.hour); if (key !== `${w.lat} ${w.lon} ${w.day} ${w.hour}`) return; w.rows = a.rows; w.source = a.source; w.sst = a.sst; say(""); drawWhere(); reach(); }
-  catch (e) { say(`The real air could not be fetched${/fetch|network|load failed|timed out|abort/i.test(e.message) ? framed ? ": this preview is not allowed to contact other sites. It works on the published website" : ". Check your connection" : `: ${e.message}`}. The typical storm day is used instead.`); }
+  catch (e) { say(`The real air could not be fetched${/fetch|network|load failed|timed out|abort/i.test(e.message) ? framed ? ": this preview is not allowed to contact other sites. it works on the website" : ". Check your connection" : `: ${e.message}`}. The typical storm day is used instead.`); }
   finally { $("getAir").disabled = false; }
 };
 $("typical").onclick = () => { where().rows = null; drawWhere(); reach(); };
@@ -296,8 +267,8 @@ function drawFiles() {
   for (const [k, v] of [["fHours", t.hours], ["fWidth", t.width], ["fHeight", t.height || t.width]]) if (document.activeElement !== $(k)) $(k).value = +v.toFixed(2);
 }
 function tellFiles() {
-  const w = where(), i = w.info, n = i.times.length, gap = n > 1 ? (i.times[1] - i.times[0]) / 36e5 : 0, km = i.dx >= 1000 ? `${+(i.dx / 1000).toFixed(1)} km` : `${Math.round(i.dx)} m`;
-  $("fileSay").textContent = `${i.label}: ${n === 1 ? `one time, ${utc(i.times[0])} UTC` : `${n} times, ${utc(i.times[0])} to ${utc(i.times.at(-1))} UTC, every ${+gap.toFixed(2)} h`}. ${i.nx} \u00d7 ${i.ny} points about ${km} apart, ${i.levels} levels. The dashed line on the map shows what the file covers.${n === 1 ? " With one time only, the air at the edges stays as it was at the start." : ""}${i.hill > 300 ? ` Mountains up to ${Math.round(i.hill).toLocaleString("en")} m are in this file, but the ground in this model is flat, so do not trust the result near them.` : ""}`;
+  const w = where(), i = w.info, n = i.times.length, gap = n > 1 ? (i.times[1] - i.times[0]) / 36e5 : 0, km = i.dx >= 1000 ? `${+(i.dx / 1000).toFixed(i.dx < 2e4 ? 1 : 0)} km` : `${Math.round(i.dx)} m`;
+  $("fileSay").textContent = `${i.label}: ${utc(i.times[0])}${n === 1 ? " UTC" : ` to ${utc(i.times.at(-1))} UTC, every ${+gap.toFixed(2)} h`}. ${km} grid, ${i.levels} levels.${n === 1 ? " One time only, so the edges stay as they were at the start." : ""}${i.hill > 300 ? ` This file has mountains up to ${Math.round(i.hill).toLocaleString("en")} m. The model's ground is flat, so results near them are not reliable.` : ""}`;
 }
 let looking = null;
 function openFiles(list) {
@@ -307,7 +278,7 @@ function openFiles(list) {
   w.onmessage = ({ data: m }) => {
     end(); const o = pick.where.data; if (m.type === "failed") { say(`These files could not be used: ${m.message.replace(/\.$/, "")}.`); return; }
     o.kept = null;
-    if (m.kind === "text") { try { const a = parseSounding(m.text); Object.assign(pick.where.place, { rows: a.rows, source: files[0].name, moved: true }); say(""); pick.name = "place"; pick.dx = null; choose(); toast("This is a single sounding, so it is now the air for \"Storm over a place\"."); } catch (e) { say(/\.gri?b2?$/i.test(files[0].name) ? "GRIB files must be converted to NetCDF first." : e.message); } }
+    if (m.kind === "text") { try { const a = parseSounding(m.text); Object.assign(pick.where.place, { rows: a.rows, source: files[0].name, moved: true }); say(""); pick.name = "place"; pick.dx = null; choose(); toast("This is a single sounding, so it is now the air for \"Any place on Earth\"."); } catch (e) { say(/\.gri?b2?$/i.test(files[0].name) ? "GRIB files must be converted to NetCDF first." : e.message); } }
     else if (m.kind === "restart") { const c = m.config; if (c.cfg.source && !m.rest.length) { say("This run started from your own files. Choose those files together with this one."); return; } say(""); o.kept = m; const h = m.time >= 12 * 3600; $("goOnSay").textContent = `A saved run: ${c.title}. It stopped at ${h ? `hour ${+(m.time / 3600).toFixed(1)}` : `minute ${+(m.time / 60).toFixed(1)}`}.`; $("moreUnit").textContent = h ? "hours" : "minutes"; $("more_").value = h ? 24 : 60; drawFiles(); }
     else {
       Object.assign(o, { files, info: m, first: 0, serial: (o.serial || 0) + 1, lat: +m.centre[0].toFixed(2), lon: +m.centre[1].toFixed(2) }); o.land = isLand(o.lat, o.lon); const t = tech(), b = m.box, W = Math.min(359, b.east - b.west) * 111.2 * Math.cos(Math.max(Math.abs(b.north), Math.abs(b.south)) * Math.PI / 180), H = (b.north - b.south) * 111.2, nice = x => { const q = x > 1000 ? 100 : x > 200 ? 20 : 4; return Math.max(16, Math.floor(x / q) * q); };
@@ -337,14 +308,6 @@ function applyWanted() {
   if (q.lat !== undefined) w.lat = q.lat; if (q.lon !== undefined) w.lon = q.lon; if (q.width !== undefined) { put("width", q.width); t.height = 0; } put("height", q.height); put("dx", q.dx); put("dts", q.dt); put("hours", q.hours); put("nz", q.levels && Math.round(q.levels)); if (q.lightning) t.elec = 1; if (q.chemistry) t.chem = 1; if (t.dx) pick.dx = t.dx; drawTech(); drawWhere(); reach();
 }
 
-/* ---------- the download ---------- */
-$("agree").onchange = () => { const a = $("getIt"), on = $("agree").checked; a.setAttribute("aria-disabled", !on); on ? a.href = "NeuralWRF.zip" : a.removeAttribute("href"); };
-$("getIt").onclick = async e => {
-  if (!$("agree").checked) { e.preventDefault(); $("getSay").textContent = "Tick the box first."; return; }
-  e.preventDefault(); if (local) { $("getSay").textContent = "You are using the program already."; return; }
-  try { const r = await fetch("NeuralWRF.zip", { method: "HEAD" }); if (!r.ok) throw 0; const a = el("a"); a.href = "NeuralWRF.zip"; a.download = "NeuralWRF.zip"; a.click(); $("getSay").textContent = "The download has started."; } catch { $("getSay").textContent = "The download is not on this copy of the page. It appears when the website is published from GitHub."; }
-};
-
 /* ---------- why ---------- */
 const bar = (label, sub, v, lo, hi, text, color) => { const r = el("div", "hbar"), a = el("span", "", label), t = el("div"), i = el("i"), b = el("b", "", text), z = el("u"), P = x => 100 * (x - lo) / (hi - lo); if (sub) a.append(el("small", "", sub)); i.style.cssText = `left:${P(Math.min(0, v))}%;width:${Math.max(.3, Math.abs(P(v) - P(0)))}%;background:${color}`; z.style.left = `${P(0)}%`; const e = P(v); b.style.cssText = v < 0 ? e > 16 ? `right:${101 - e}%` : `left:${P(0) + 1}%` : e < 80 ? `left:${e + 1}%` : e - P(0) > 14 ? `right:${101 - e}%;color:#fff` : `right:${101 - P(0)}%`; t.append(i, z, b); r.append(a, t); return r; };
 let pool = [];
@@ -352,11 +315,11 @@ function why() {
   const box = $("reasons"); box.replaceChildren(); show("why"); const s = R.frames.at(-1).stats, best = R.frames.reduce((a, f) => f.stats.wmax > a.stats.wmax ? f : a);
   if (R.cfg.kind && best.stats.lift && best.stats.wmax > 5) {
     const l = best.stats.lift, all = [l.warm, l.moist, l.load], lo = Math.min(0, ...all) * 1.35, hi = Math.max(0, ...all) * 1.35;
-    box.append(el("p", "", `What pushed and what held back the strongest updraft (${Math.round(best.stats.wmax)} m/s, at ${R.name === "hurricane" ? `hour ${Math.round(best.time / 3600)}` : `minute ${Math.round(best.time / 60)}`}). The unit is energy per kilogram of air, summed over the rising column. Pressure in the storm supplies the rest.`), bar("Warmth", "air lighter because it is warmer", l.warm, lo, hi, `${Math.round(l.warm)} J/kg`, "#bd2f18"), bar("Vapour", "moist air is lighter than dry air", l.moist, lo, hi, `${Math.round(l.moist)} J/kg`, "#bd2f18"), bar("Weight of water and ice", "", l.load, lo, hi, `${Math.round(l.load)} J/kg`, "#1d55b5"));
+    box.append(el("p", "", `What drove the strongest updraft (${Math.round(best.stats.wmax)} m/s, ${R.name === "hurricane" ? `hour ${Math.round(best.time / 3600)}` : `minute ${Math.round(best.time / 60)}`}). Pressure forces supply the rest.`), bar("Warmth", "air lighter because it is warmer", l.warm, lo, hi, `${Math.round(l.warm)} J/kg`, "#bd2f18"), bar("Vapour", "moist air is lighter than dry air", l.moist, lo, hi, `${Math.round(l.moist)} J/kg`, "#bd2f18"), bar("Weight of water and ice", "", l.load, lo, hi, `${Math.round(l.load)} J/kg`, "#1d55b5"));
   }
   if (s.heat && s.heat[0] > 0) {
     const n = [["Vapour turning to cloud", 0], ["Vapour turning to ice", 4], ["Water freezing", 2], ["Heat from the ground or sea", 6], ["Cloud and rain evaporating", 1], ["Ice evaporating", 5], ["Ice melting", 3], ["Heat loss to space", 8]].map(([a, i]) => [a, s.heat[i] / 1e15]).filter(x => Math.abs(x[1]) > .005 * s.heat[0] / 1e15), lo = Math.min(0, ...n.map(x => x[1])) * 1.35, hi = Math.max(...n.map(x => x[1])) * 1.35;
-    box.append(el("p", "gap", "What warmed (red) and cooled (blue) the air, over the whole run, in petajoules."), ...n.map(([a, v]) => bar(a, "", v, lo, hi, v.toLocaleString("en", { maximumSignificantDigits: 3 }), v > 0 ? "#bd2f18" : "#1d55b5")));
+    box.append(el("p", "gap", "What warmed and cooled the air over the whole run, in petajoules."), ...n.map(([a, v]) => bar(a, "", v, lo, hi, v.toLocaleString("en", { maximumSignificantDigits: 3 }), v > 0 ? "#bd2f18" : "#1d55b5")));
     if (s.heat[7] > 0) box.append(el("p", "gap", `The ${R.cfg.par.SFC === 1 ? "sea" : "ground"} also gave moisture that can release ${(s.heat[7] / 1e15).toLocaleString("en", { maximumSignificantDigits: 3 })} petajoules when it turns to cloud.`));
   }
   if (!R.set) { show("ask", false); return; }
@@ -364,12 +327,12 @@ function why() {
   const cost = (d = "cpu") => c.runs.reduce((a, r) => a + seconds(profile, R.name, r.cfg, r.steps, false, hints(), d), 0), dx0 = spacing(R.set.tech ? coarsest(R.name, R.set.tech) : EXPERIMENTS[R.name].spacings[0]);
   let k = Math.max(1, Math.min(phone ? 3 : R.data ? 4 : 8, c.runs.length, (navigator.hardwareConcurrency || 2) - 1)), t = () => cost(R.askOn) / k; R.askOn = "cpu"; const kd = EXPERIMENTS[R.name].kind; if (profile.gpu?.ok && !profile.gpu.software && (kd === "storm" || kd === "full" && profile.gpu.full?.ok && profile.gpu.speed.full?.length) && c.runs.every(x => GpuEngine.can(x.cfg)) && cost("gpu") < cost() / k) { R.askOn = "gpu"; k = 1; } if (t() > 1200 && c.factors.length > 3) c = cases(R.name, R.set.p, R.set.tech, R.set.where, 3); R.cases = c; R.pool = k; R.dx0 = dx0;
   show("ask", c.factors.length > 0); show("askGo"); show("askStop", false); show("askBar", false);
-  $("askSay").textContent = `To see what mattered most, the page can run ${c.runs.length} small versions of this on the ${dx0} grid, with each of these changed or not: ${c.factors.map(f => f.label.toLowerCase()).join(", ")}. It takes ${span(t())}.`;
+  $("askSay").textContent = `Repeat this run with ${c.factors.map(f => f.label.toLowerCase()).join(", ").replace(/, ([^,]*)$/, " and $1")} changed, and see how much each one mattered. ${c.runs.length} small runs on the ${dx0} grid, ${span(t())}.`;
 }
-function stopAsk() { pool.forEach(w => w.terminate()); pool = []; if (busy === "ask") busy = null; heroQuiet = false; show("askBar", false); show("askGo"); show("askStop", false); if (profile) reach(); }
+function stopAsk() { pool.forEach(w => w.terminate()); pool = []; if (busy === "ask") busy = null; show("askBar", false); show("askGo"); show("askStop", false); if (profile) reach(); }
 $("askStop").onclick = stopAsk;
 $("askGo").onclick = () => {
-  if (busy) return; const { factors: f, runs } = R.cases, me = R, val = Array(runs.length), share = Array(runs.length).fill(0); let next = 0, done = 0; busy = "ask"; heroQuiet = true; reach(); show("askGo", false); show("askStop"); show("askBar"); $("askBar").firstElementChild.style.width = "0"; $("answer").replaceChildren();
+  if (busy) return; const { factors: f, runs } = R.cases, me = R, val = Array(runs.length), share = Array(runs.length).fill(0); let next = 0, done = 0; busy = "ask"; reach(); show("askGo", false); show("askStop"); show("askBar"); $("askBar").firstElementChild.style.width = "0"; $("answer").replaceChildren();
   const give = w => { if (next < runs.length) { const i = next++; w.postMessage({ cmd: "single", id: i, cfg: runs[i].cfg, steps: runs[i].steps, every: runs[i].every, device: me.askOn, data: runs[i].data }); } };
   for (let i = 0; i < me.pool; i++) { const w = new Worker(new URL("engine/worker.js", import.meta.url), { type: "module" }); pool.push(w); w.onmessage = ({ data: m }) => { if (m.type === "part") { share[m.id] = m.share; $("askBar").firstElementChild.style.width = `${100 * share.reduce((a, b) => a + b, 0) / runs.length}%`; } else if (m.type === "answer") { val[m.id] = m.value; if (++done === runs.length) { stopAsk(); show("ask", false); answer(me, f, val); } else give(w); } else if (m.type === "failed") { stopAsk(); $("answer").replaceChildren(el("p", "note", m.message === "memory" ? "There was not enough free memory for these runs. Close other tabs and try again." : `One of the runs stopped: ${m.message}`)); } }; give(w); }
 };
@@ -378,7 +341,7 @@ function answer(me, f, val) {
   const draw = () => {
     const [label, u] = METRIC[m], v = val.map(x => x[m]), phi = shapley(f.length, v), a = v[0], b = v.at(-1), fmt = x => Math.abs(x) >= 100 ? Math.round(x).toLocaleString("en") : x.toFixed(1), lo = Math.min(0, ...phi) * 1.4 || -.01, hi = Math.max(0, ...phi) * 1.4 || .01, top = phi.map((x, i) => [Math.abs(x), i]).sort((x, y) => y[0] - x[0])[0][1], pick_ = el("div", "row tight"), sel = el("select"), lab = el("label", "field", "Explain"); for (const w of wants) { const o = el("option", "", METRIC[w][0]); o.value = w; o.selected = w === m; sel.append(o); } sel.onchange = () => { m = sel.value; draw(); $("answer").querySelector("select").focus(); }; lab.append(sel); pick_.append(lab);
     const small = Math.abs(phi[top]) < 1e-6;
-    box.replaceChildren(el("h3", "gap", small ? "None of these changed it" : `${f[top].label} mattered most`), pick_, el("p", "", `${label}: ${fmt(b)} ${u} in your version, ${fmt(a)} ${u} with all of these changed. The bars share out the difference and add up to it exactly.`), ...phi.map((x, i) => bar(f[i].label, `compared with ${f[i].other}`, x, lo, hi, `${x > 0 ? "+" : "\u2212"}${fmt(Math.abs(x))} ${u}`, x > 0 ? "#bd2f18" : "#1d55b5")), el("p", "soft small", `Each bar is the average effect of one change over every order in which the changes could be made (Shapley values), from ${val.length} runs on the ${me.dx0} grid${me.name === "hurricane" ? " over at most three days" : me.name === "data" ? " over at most 12 hours" : ""}. A finer grid can give other numbers.`));
+    box.replaceChildren(el("h3", "gap", small ? "None of these changed it" : `${f[top].label} mattered most`), pick_, el("p", "", `${label}: ${fmt(b)} ${u} in your run, ${fmt(a)} ${u} with all of these changed.`), ...phi.map((x, i) => bar(f[i].label, `compared with ${f[i].other}`, x, lo, hi, `${x > 0 ? "+" : "\u2212"}${fmt(Math.abs(x))} ${u}`, x > 0 ? "#bd2f18" : "#1d55b5")), el("p", "soft small", `Shapley values from ${val.length} runs on the ${me.dx0} grid${me.name === "hurricane" ? " over at most three days" : me.name === "data" ? " over at most 12 hours" : ""}. Finer grids can give other numbers.`));
     const d = el("details", "techOnly"), t = el("table"), w = el("div", "scroll"); d.append(el("summary", "", "All runs"), w); w.append(t); const h = el("tr"); h.append(...f.map(x => el("th", "", x.label)), el("th", "", `${label}${u ? `, ${u}` : ""}`)); t.append(h); val.forEach((x, i) => { const r = el("tr"); r.append(...f.map((y, q) => el("td", "", i >> q & 1 ? "yours" : y.other)), el("td", "", fmt(x[m]))); t.append(r); }); box.append(d);
   };
   draw();
@@ -386,5 +349,5 @@ function answer(me, f, val) {
 
 /* ---------- start ---------- */
 const kept = store.get("profile");
-if (kept?.engine === ENGINE && kept.agent === navigator.userAgent && Date.now() - kept.when < 30 * 864e5) { profile = kept; ready(); }
+if (kept?.engine === ENGINE && kept.agent === navigator.userAgent && Date.now() - kept.when < 30 * 864e5) { profile = kept; ready(); } else check();
 if ("serviceWorker" in navigator && !local && !framed && isSecureContext) navigator.serviceWorker.register("sw.js").catch(() => { });
